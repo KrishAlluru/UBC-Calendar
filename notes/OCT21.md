@@ -6,9 +6,6 @@ I think we should assume that the 30th is our deadline.
 
 We'll need a clear and concise list of requirements (hopefully tracked to GitHub issues) so we can
 easily see what needs done and to show the teaching team what we've implemented.
->If they provide us a Classroom50 repo after we've done this work I'll ask if we can
-   keep using this one as we've already sunk a decent amount of commit history, issues, and work into it
-   that can't just be cloned.
 
 Hopefully we can make the most significant architecture decisions today: a general API structure
 for client-server interaction, what frameworks to use for each, stubs for the most important methods/datatypes. 
