@@ -145,37 +145,6 @@ Returns the details for an event with the given `id`.
 
 ---
 
-### PATCH /events/{id}
-
-Specifies the exact new state to be proposed for an undeleted, unconfirmed event's `typeFields`. Upon successful patching, this returns the
-event as stored in the database.
-
-#### Request Body
-```json
-{
-  "typeFields": {...}
-}
-```
-#### Responses
-
-`200 OK`
-```json
-{
-  "event": {...}
-}
-```
-`400 Bad Request` if the `typeFields` are malformed or fail validation
-
-`409 Conflict` if the specified event with `id` has been confirmed and can no longer be edited
-
-`410 Gone` if the specified event with `id` has been deleted.
-
-`404 Not Found` if the specified `id` does not exist
-
-`429 Too Many Requests` if the user exceeds rate limits
-
----
-
 ### POST /events/{id}/vote
 Specify a new vote for this user to apply to this event, or `0` to remove their vote. Returns the new score, confirmation,
 and deletion status of the event.
