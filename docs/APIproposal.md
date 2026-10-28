@@ -88,8 +88,8 @@ Returns a list of all valid courses. Returns exactly the below for the MVP.
 ### GET /events[?course=][?before=][?after=]
 Returns a list of non-deleted events, optionally filtered by course. If a filter is specified,
 this will only return courses matching at least one filtered course and within the timeframe specified by the user. Specify multiple courses
-with `?course=CPEN100,CPEN200,...`. Specify events before a given date with `?before=2026-01-01` and after a given time with `?after=2026-01-01`. 
-The date specified in `?after=` must be before or equal to the date specified in `?before=`.
+with `?course=CPEN100,CPEN200,...`. Specify events before a given date with `?before=2026-01-01` and after a given date with `?after=2026-01-01`. 
+The date specified in `?after=` must be before or equal to the date specified in `?before=`, otherwise the returned list will be empty.
 
 #### Responses
 `200 OK`
