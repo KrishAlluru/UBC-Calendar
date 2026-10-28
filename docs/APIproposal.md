@@ -16,7 +16,7 @@ and processed normally:
 
 `Set-Cookie: session={token}; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`
 
-## Types (TBD)
+## Types
 All events have the following fields:
 ```json
 {
@@ -37,7 +37,6 @@ All events have the following fields:
   }
 }
 ```
-
 Deadlines have the following `typeFields`:
 ```json
 "typeFields": {
@@ -64,7 +63,7 @@ Study sessions have the following `typeFields`:
   "locationOrLink": "a location or link"
 }
 ```
-
+Note that all times are in universal time with UTC=0.
 ## Endpoints
 
 ---
@@ -86,10 +85,10 @@ Returns a list of all valid courses. Returns exactly the below for the MVP.
 ```
 ---
 
-### GET /events[?course=]
+### GET /events[?course=][?before=][?after=]
 Returns a list of non-deleted events, optionally filtered by course. If a filter is specified,
-this will only return courses matching at least one filtered course. Specify multiple courses
-with `?course=CPEN100,CPEN200,...`.
+this will only return courses matching at least one filtered course and within the timeframe specified by the user. Specify multiple courses
+with `?course=CPEN100,CPEN200,...`. Specify events before a given time with `?before=2026-01-01T12:00:00Z` and after a given time with `?after=2026-01-01T12:00:00Z`.
 
 #### Responses
 `200 OK`
