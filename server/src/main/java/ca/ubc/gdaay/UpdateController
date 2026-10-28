@@ -1,0 +1,7 @@
+package ca.ubc.gdaay;
+import java.util.ArrayList;
+class UpdateController{
+    public void updateEvent(EventID id, String type, String course, String name, HashMap<String,String> typeFields){
+        //TODO call PUT /events
+    }
+}
