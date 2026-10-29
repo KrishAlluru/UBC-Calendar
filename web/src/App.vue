@@ -5,8 +5,8 @@ const health = ref('checking...')
 
 onMounted(async () => {
   try {
-    const res = await fetch('/api/health')
-    health.value = res.ok ? await res.text() : `error ${res.status}`
+    const response = await fetch('/api/health')
+    health.value = response.ok ? await response.text() : `error ${response.status}`
   } catch {
     health.value = 'server unreachable'
   }
