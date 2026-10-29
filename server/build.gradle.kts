@@ -1,9 +1,10 @@
 plugins {
     java
+    application
     jacoco
 }
 
-group = "org.example"
+group = "ca.ubc.gdaay"
 version = "1.0-SNAPSHOT"
 
 repositories {
@@ -20,6 +21,14 @@ dependencies {
     testImplementation(platform("org.junit:junit-bom:5.11.3"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    implementation("io.javalin:javalin:6.3.0")
+    implementation("org.slf4j:slf4j-simple:2.0.16")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.17.2")
+    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.17.2")
+}
+
+application {
+    mainClass.set("ca.ubc.gdaay.Main")
 }
 
 tasks.test {

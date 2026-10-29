@@ -2,8 +2,6 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
 
 jobs:
   test:
@@ -27,3 +25,11 @@ jobs:
         with:
           name: coverage-report
           path: server/build/reports/jacoco/test/html
+
+  # Builds the full image (Vue + server) so a broken frontend fails the PR too.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build .
