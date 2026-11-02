@@ -30,6 +30,7 @@ application {
     mainClass.set("ca.ubc.gdaay.Main")
 }
 
+
 tasks.test {
     useJUnitPlatform()
     finalizedBy(tasks.jacocoTestReport) // coverage report after every test run

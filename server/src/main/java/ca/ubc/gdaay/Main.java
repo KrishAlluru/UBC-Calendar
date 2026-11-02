@@ -17,7 +17,7 @@ public class Main {
             if (Main.class.getResource("/public") != null) {
                 config.staticFiles.add("/public", Location.CLASSPATH);
             }
-            config.routes.get("/api/health", ctx -> ctx.result("ok"));
+            //config.routes.get("/api/health", ctx -> ctx.result("ok"));
         });
     }
 }
