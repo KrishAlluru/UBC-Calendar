@@ -1,0 +1,36 @@
+# Runs on the homelab. See DEPLOY.md.
+services:
+  app:
+    image: ghcr.io/cpen-221-2026/cpen-221-2026-project-group-1:latest
+    restart: unless-stopped
+    environment:
+      PORT: 7070
+      DB_PATH: /data/app.db
+    volumes:
+      - sqlite-data:/data
+    labels:
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Pulls a new :latest from GHCR every 5 minutes and restarts the app.
+  watchtower:
+    image: containrrr/watchtower
+    restart: unless-stopped
+    environment:
+      DOCKER_API_VERSION: "1.44"
+    command: --label-enable --cleanup --interval 300
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ~/.docker/config.json:/config.json:ro
+
+  # Public HTTPS via Cloudflare Tunnel, so no ports are opened on the router.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - app
+
+volumes:
+  sqlite-data:

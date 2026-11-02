@@ -42,3 +42,6 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Vue build copied in by the Dockerfile ###
+server/src/main/resources/public/

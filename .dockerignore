@@ -1,0 +1,7 @@
+.git
+.gradle
+.idea
+**/build
+**/node_modules
+web/dist
+server/src/main/resources/public
