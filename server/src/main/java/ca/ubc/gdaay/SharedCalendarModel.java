@@ -19,4 +19,8 @@ class SharedCalendarModel{
         // TODO: return list of filtered events
         return null;
     }
+    public static VoteRecord addVote(UserID uid, EventID eid, Vote vote){
+        //TODO: add vote to event
+        return null;
+    }
 }
