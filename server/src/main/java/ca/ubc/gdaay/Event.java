@@ -49,8 +49,9 @@ public abstract class Event implements Serializable {
                 userVotes.remove(user);
             }
         } else {
-            userVotes.put(user, vote);
-            score += vote.getValue();
+            if (!userVotes.containsKey(user)) { score += vote.getValue(); }
+            else { score += vote.getValue() - userVotes.get(user).getValue(); }
+            userVotes.put(user,vote);
         }
         // TODO: Add threshold for confirmed
         return new VoteRecord(score, confirmed, deleted, vote);
