@@ -1,17 +1,16 @@
 package ca.ubc.gdaay;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 class SharedCalendarModel{
-    public static Event addEvent(UserID uid, Course course, String name, Map<String,String> typeFields){
+    public static Event addEvent(UserID uid, Course course, String name, TypeField typeFields){
         // TODO: add event to SQL database
         return null;
     }
-    public static Event updateEvent(UserID uid, EventID eid, Course course, String name, Map<String,String> typeFields){
+    public static Event updateEvent(UserID uid, EventID eid, Course course, String name, TypeField typeFields){
         // TODO: update event in SQL database
         return null;
     }
-    public static List<Event> returnFilteredEvents(Course[] courses, Date beforeDate, Date afterDate){
+    public static List<Event> returnFilteredEvents(Course[] courses, Instant beforeDate, Instant afterDate){
         // TODO: return list of filtered events
         return null;
     }
