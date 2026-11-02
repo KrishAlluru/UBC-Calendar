@@ -1,19 +1,22 @@
 package ca.ubc.gdaay;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
 class SharedCalendarModel{
-    public static Event addEvent(EventType type, Course course, String name, HashMap<String,String> typeFields){
-        //TODO: add event to SQL database
+    public static Event addEvent(UserID uid, Course course, String name, Map<String,String> typeFields){
+        // TODO: add event to SQL database
         return null;
     }
-    public static Event updateEvent(EventID id, EventType type, Course course, String name, HashMap<String,String> typeFields){
-        //TODO: update event in SQL database
+    public static Event updateEvent(UserID uid, EventID eid, Course course, String name, Map<String,String> typeFields){
+        // TODO: update event in SQL database
         return null;
     }
-    public static ArrayList<Event> returnFilteredEvents(String course, String beforeDate, String afterDate){
+    public static List<Event> returnFilteredEvents(Course[] courses, Date beforeDate, Date afterDate){
+        // TODO: return list of filtered events
         return null;
     }
-    public static Event deleteEvent(EventID id){
+    public static Event deleteEvent(UserID uid, EventID eid){
+        // TODO: return list of filtered events
         return null;
     }
 }

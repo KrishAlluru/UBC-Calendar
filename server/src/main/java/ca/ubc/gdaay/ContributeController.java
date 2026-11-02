@@ -1,7 +1,6 @@
 package ca.ubc.gdaay;
-import java.util.HashMap;
 class ContributeController{
-    public Event addEvent(EventType type, Course course, String name, HashMap<String,String> typeFields){
+    public EventID addEvent(UserID uid, Course course, String name, TypeField typeFields){
         //TODO: add event to SharedCalendarModel
         return null;
     }

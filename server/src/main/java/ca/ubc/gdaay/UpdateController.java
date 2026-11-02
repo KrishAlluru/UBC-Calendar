@@ -1,8 +1,9 @@
 package ca.ubc.gdaay;
-import java.util.ArrayList;
-import io.javalin.Javalin;
 class UpdateController{
-    public void updateEvent(EventID id, String type, String course, String name, HashMap<String,String> typeFields){
-        //TODO call PUT /events
+    public void updateEvent(UserID uid, EventID eid, String course, String name, TypeField typeFields){
+        //TODO update event in sharedCalendarModel
+    }
+    public void deleteEvent(UserID uid, EventID eid){
+        //TODO delete event if userID created said event
     }
 }

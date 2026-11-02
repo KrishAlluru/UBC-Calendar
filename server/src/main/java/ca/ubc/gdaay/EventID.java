@@ -1,8 +1,9 @@
 package ca.ubc.gdaay;
-class EventID{
-    //TODO Create eventID parameters
-    public EventID(int id) {
-        //TODO Create eventID constructor
+import java.io.Serializable;
+
+public record EventID(int eid) implements Comparable<EventID>, Serializable {
+    @Override
+    public int compareTo(EventID other) {
+        return Integer.compare(eid, other.eid);
     }
-    //TODO Create eventID methods
 }
