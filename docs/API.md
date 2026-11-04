@@ -1,5 +1,6 @@
 # API
-All API endpoints are accessible at `https://<root>/api/`. Only requests over `https` are accepted.
+All API endpoints are accessible at `https://ubcdeadlines.ca
+/api/`. Only requests over `https` are accepted.
 
 All error codes use the following format:
 

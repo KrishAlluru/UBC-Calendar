@@ -1,5 +1,7 @@
 <script setup>
+
 import { ref, onMounted } from 'vue'
+import MonthView from './views/MonthView.vue'
 
 const health = ref('checking...')
 
