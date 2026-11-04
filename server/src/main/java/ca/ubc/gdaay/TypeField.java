@@ -1,9 +1,10 @@
 package ca.ubc.gdaay;
+import java.io.Serializable;
 import java.net.URL;
 import java.time.Instant;
 import java.util.Objects;
 
-public sealed interface TypeField {
+public sealed interface TypeField extends Serializable{
 
     record Deadline(Instant dueAt, URL link) implements TypeField {
         public Deadline {
