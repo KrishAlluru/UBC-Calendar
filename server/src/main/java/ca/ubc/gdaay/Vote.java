@@ -11,6 +11,9 @@ public enum Vote {
         this.value = value;
     }
 
+    /**
+     * @return the score contribution of this vote: +1 for UPVOTE, -1 for DOWNVOTE, 0 for REMOVE
+     */
     public int getValue() {
         return value;
     }
