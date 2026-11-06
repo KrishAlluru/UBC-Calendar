@@ -1,13 +1,70 @@
-# Milestone 3 Requirements and Acceptance Testing Plan
+# Milestone 3
 
-### Definitions
+## 1. Coordination
+
+ - **Who** the PM will manage the API structure between the two teams. The PM will assign tasks based on our timeline below each week to specific people, but ultimately each person decides which specific tasks they want to do (and lets the PM know). We will review our individual workloads during our Wednesday meetings to make sure that no one is overloaded, and maintain a communication channel to update our current task so we don't double-dip.
+ - **Project Management** All assigned tasks will have a deadline (a bit flexible). If they are significantly late and blocking other work (2+ days), we will communicate with them through Discord. After that, either the PM will pick up that task and help out or figure out if other resources are needed. If something really can't be finished within the deadline, we can turn to using Gen AI or adjusting our scope for the MVP.
+ - **Meetings** We have a 2 hour in person meeting scheduled every Wednesday at IKB, but people can join on Discord if they are sick or cannot come in. The PM plans what will be covered in the meeting and encourages all members to participate. Usually we will spend the time making decisions and ensuring work is balanced, while working through decisions that affect multiple member's components. If we have extra time, we'll just use the time to work on our tasks. At the end we make sure everyone is clear on their task before the next meeting.
+
+## 2. Communication
+
+We are primarily using **Discord** with text and voice channels to communicate and host virtual meetings. As well, we will use **GitHub**'s Issues and Pull Request Review features to ensure all work is seen by multiple people before commiting to `main`.
+
+## 3. Ownership
+
+The below table outlines our tentative ownership; if we proceed through the weeks and realize some components are more closely interlinked and it would make more sense to switch them to match, we will.
+
+| Component                      | Owner |
+|--------------------------------|-------|
+| MonthView                      | Leo   |
+| EventView                      | Leo   |
+| DayView                        | Krish |
+| AddView                        | Krish |
+| FilterView                     | Krish |
+| ContributeController           | Adam  |
+| UpdateController               | Adam  |
+| VoteController                 | Adam  |
+| FilteredController             | Ryan  |
+| SharedCalendarModel            | Ryan  |
+| HTTPController                 | Keene |
+| MainView (frontend API caller) | Keene |
+
+## 4. Timeline
+
+ 1. Week 0 (Before Nov 6)
+    1. Assign individual tasks for the frontend components, and backend components. There should be someone who takes primary responsibility for each component, but multiple people can work on it if they want. At the end of the week, if the task is unfinished, then it is the primary person’s responsibility.
+    2. Should already be set up: GitHub repo with libraries, class structures, etc., are all in so that we know what resources we are using. (set up like a skeleton structure for classes)
+    3. Event class has needed methods to be displayed (votes/status unnecessary here)
+ 2. Week 1 (Nov 7 - Nov 13)
+    1. Basic Calendar functionality: SharedCalendarModel, ContributeController have basic functionality; basic calendar UI present including AddView and MonthView skeletons
+    2. Basic API implementation on both sides, at least event GET requests
+ 3. Week 2 (Nov 14 - Nov 20)
+    1. ContributeController and FilteredController are functionally present serverside
+    2. Basic voting visuals and Vue (cookie and authorization not present yet)
+    3. Completed DayView, EventView and FilterView
+    4. Serverside field checking
+ 4. Week 3 (Nov 21 - Nov 27)
+    1. Clientside checking and errorcode handling
+    2. Finalize voting with authentication and basic abuse prevention, require cookies for requests for launch
+    3. Outbound link warnings in place
+ 5. Reach Goals (if we have time)
+    1. Parallel safety on backend
+    2. .ics file provided and updated for personal calendar subscriptions
+    3. Some sort of notification system
+
+## 5. Acceptance Testing Plan
+
+We have reproduced our updated requirements list and added below each how we will verify it has been met. We will only
+close issue requests when that requirement has the verified has evidence it is complete.
+
+#### Definitions
 * All times and dates shall be displayed in the user’s device time.
 * Times and dates shall be stored as UTC+0.
 * ‘Time’ shall specify both a date and time uniquely.
 * ‘User’ refers to a unique browser, identified by a value stored in a cookie and sent in each header request.
 * ‘Votes’ refers to the amount of endorsements minus the amount of marks for deletion.
 
-### Visual Style
+#### Visual Style
 * [#6](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/6) The app shall use a light mode theme with a background color of _______.
   * Visual inspection, checking HTML root element and 60% of the screen takes this color in MonthView
 * [#7](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/7) All body text shall meet a 4.5:1 contrast ratio (WCAG 2.1 AA).
@@ -23,9 +80,9 @@
 * [#12](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/12) Endorsed, Complete and incomplete states shall never be conveyed by color exclusively.
   * Will require visual inspection and testing between these three states, make sure components are differentiable even with a grayscale filter on
 
-### User Interaction
+#### User Interaction
 
-#### Filtering
+###### Filtering
 * [#13](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/13) Users shall be able to choose which supported courses are shown.
   * FilterView correctly adds ‘hidden’ tags to the elements outside the selected courses, visually not present and does not reflow site
 * [#14](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/14) Users shall be able to choose which event types are shown.
@@ -37,7 +94,7 @@
 * [#17](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/17) User defined filters shall persist through browser reloads.
   * Visual inspection with browser reload
 
-#### Contributing
+###### Contributing
 * [#18](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/18) Upon attempting to contribute an event with fields exactly matching an existing non deleted event (matched after reducing to alphanumeric characters and casting to lowercase), a user shall instead be marked as endorsing the existing event.
   * Call ContributeController with fields matching existing event, check vote field in request response
 * [#19](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/19) Each deadline and exam in the day view shall display the “modify” action. It shall bring up the creation dialog with the event details prefilled in the editable fields. After the modified event is created, the original shall be marked for deletion by the user.
@@ -66,7 +123,7 @@
   * Attempt vote requests with +1 then -1, ensure it responds -1 and the total score of the event is 1 less than before both requests
   * Attempt vice versa test of above
 
-#### Viewing
+###### Viewing
 * [#31](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/31) The app shall load to the current month with all courses and event types displayed until the user customizes their filters.
   * Fresh, uncached load of page has proper get request of events and visually displays events
 * [#32](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/32) The user shall be able to navigate between months.
@@ -108,7 +165,7 @@
 * [#41](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/41) An event shall be marked as ‘endorsed’ when it has 3 or more endorsements than marks for deletion AND the ratio of endorsements / (marks for deletion + endorsements) is 80% or greater.
   * After sending deletion and endorsement requests, once an event has more than 3 endorsements than deletion marks && (ratio of endorsements/marks for deletion + endorsements) >= 80%, check the database whether the event is marked as endorsed once the mentioned condition is met.
 
-### Event Specification
+#### Event Specification
 * [#42](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/42) All events shall either be of type deadline, exam, or study session.
   * Use test cases:
     * When event type is valid (deadline, exam, study session) ensure that it returns true
@@ -134,7 +191,7 @@
 * [#52](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/52) Every event shall record the IDs of users who have marked it as deleted
   * Test the votes field of the internal event representation; add delete requests from multiple IDs and ensure each is recorded in its most recent state,
 
-### Course Specification
+#### Course Specification
 * [#53](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/53) The app shall support filtering and contributing events for the following courses: MATH 220, MATH 253, CPEN 221, CPEN 211, and CPEN 281.
   * Course is an enumerator that only holds these valid courses. Any method that adds or filters requires a Course argument, so it can never be a non-valid course.
   * Manual test: FilterView only shows these valid courses.
@@ -142,7 +199,7 @@
 * [#54](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/54) The server shall reject contributing any event whose course code does not match the above list.
   * Attempt the endpoint with a properly formatted event with a course code not matching the list. Ensure the server responds with a 400 bad request error.
 
-### Deployment & Hosting
+#### Deployment & Hosting
 * [#55](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/55) The webapp shall be accessible to users on any network at a public domain (tbd) over HTTPS.
   * Using a non-server device on a different network, open the public webapp through HTTPS. The webapp loading and being intractable is verification.
 * [#56](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/56) The app shall never require downtime exceeding 10 minutes to deploy changes.
@@ -161,7 +218,3 @@
   * On pull requests of SQL modifying code, ensure all strings sourced from users use prepared statements
 * [#62](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/62) The server shall never send a user UUID to any client to prevent spoofing
   * On pull requests for API modifying code, ensure the response can never include a user UUID
-
-### Other stretch goals
- - Provide an .ics file that users can subscribe to based on their current selection of filters.
- - Provide some notification system?
