@@ -55,7 +55,8 @@ The below table outlines our tentative ownership; if we proceed through the week
 ## 5. Acceptance Testing Plan
 
 We have reproduced our updated requirements list and added below each how we will verify it has been met. We will only
-close issue requests when that requirement has the verified has evidence it is complete.
+close issue requests when that requirement has the verified has evidence it is complete. We have tests run on every pull request opened to main
+and we will never merge a request with a failing test suite.
 
 #### Definitions
 * All times and dates shall be displayed in the user’s device time.
