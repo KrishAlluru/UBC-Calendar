@@ -20,10 +20,32 @@ const draft = reactive({
 })
 
 function submit() {
+  //check rules for length. (name < 35 chars), (locationOrLink < 35 chars (for type exam))
+  // , (locationOrLink < 100 chars (for type deadline))
+
+  if (draft.name.length > 35){
+    alert('Name must be 35 characters or less')
+    return
+  }
+  if (draft.locationOrLink && draft.type === 'exam' && draft.locationOrLink.length > 35){
+    alert('Location must be 35 characters or less')
+    return
+  }
+  if (draft.locationOrLink && draft.type === 'deadline' && draft.locationOrLink.length > 100){
+    alert('Link must be 100 characters or less')
+    return
+  }
+  //emits event data to ContributeController
   emit('submit', { ...draft })
 }
 
 function cancel() {
+  //first reset draft fiels then emit cancel.
+  draft.name = ''
+  draft.course = ''
+  draft.type = 'deadline'
+  draft.whenLocal = ''
+  draft.locationOrLink = ''
   emit('cancel')
 }
 </script>
