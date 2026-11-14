@@ -24,6 +24,7 @@ dependencies {
     implementation("io.javalin:javalin:7.2.4")
     implementation("org.slf4j:slf4j-simple:2.0.20") // lets Javalin print logs
     implementation("com.fasterxml.jackson.core:jackson-databind:2.22.4") // for ctx.json(...)
+    implementation("org.xerial:sqlite-jdbc:3.53.4.0")
 }
 
 application {
