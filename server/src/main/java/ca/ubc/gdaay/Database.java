@@ -3,7 +3,9 @@ package ca.ubc.gdaay;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+
 import javax.sql.DataSource;
+
 import org.sqlite.SQLiteConfig;
 import org.sqlite.SQLiteDataSource;
 
@@ -53,6 +55,7 @@ final class Database {
                     location TEXT,                          -- for exams and in-person study sessions
                     link     TEXT,                          -- for deadlines and online study sessions
                     deleted  INTEGER NOT NULL DEFAULT 0     -- 1 once it gets deleted
+                    confirmed INTEGER NOT NULL DEFAULT 0    -- 1 once it gets confirmed
                 )""");
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS votes (

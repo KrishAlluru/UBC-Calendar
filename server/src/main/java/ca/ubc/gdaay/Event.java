@@ -1,237 +1,143 @@
 package ca.ubc.gdaay;
 
-
-import java.io.Serializable;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-public abstract class Event implements Serializable {
+/**
+ * An immutable snapshot of one calendar event, as read from the database.
+ * The database is the source of truth; an {@code Event} is only a representation
+ * of a row at the time it was read and does not change when the database does.
+ *
+ * <p>The kind of event (deadline, exam, online or in-person study session) is given
+ * by the runtime type of {@code typeField}.
+ *
+ * @param eid       the unique, non-null ID of this event
+ * @param creator   the non-null ID of the user who created this event
+ * @param course    the non-null course this event belongs to
+ * @param name      the non-null name of this event, 1 to 35 characters
+ * @param typeField the non-null, immutable type-specific data for this event
+ * @param score     the sum of the values of all current votes on this event
+ * @param confirmed whether the event is confirmed by the community
+ * @param deleted   whether the event is deleted by the community
+ */
+public record Event(EventID eid, UserID creator, Course course, String name,
+                    TypeField typeField, Map<UserID,Vote> votes, int score, boolean confirmed, boolean deleted) {
     /*
      * Rep invariant:
-     *   eid, creator, course, name, userVotes != null
+     *   eid, creator, course, name, typeField != null
      *   0 < name.length() <= MAX_NAME_LENGTH
-     *   userVotes contains no null keys, no null values, and no Vote.REMOVE values
-     *   score == sum of v.getValue() for every v in userVotes.values()
-     *   total == userVotes.size()
-     *   deleted == (score < 0)
-     *   confirmed == (score > 2 && (double) score / total > 0.80)
-     *   (so deleted and confirmed are never both true)
-     *   (Uniqueness of eid across events is an invariant of SharedCalendarModel,
-     *    not of a single Event.)
+     *   !(deleted && confirmed)
+     *   (Whether score, confirmed and deleted agree with the stored votes is an
+     *    invariant of the database / SharedCalendarModel, not of a single Event.)
      *
      * Abstraction function:
-     *   AF(r) = a calendar event identified by r.eid, created by user r.creator,
-     *           titled r.name, for course r.course, whose type-specific data and
-     *           time are given by the subclass (getTypeField(), getTime()), where
-     *           - each user u in r.userVotes.keySet() has cast the vote r.userVotes.get(u),
-     *             and every other user has not voted,
-     *           - the event's community score is r.score from r.total voters,
-     *           - the event is considered deleted iff r.deleted,
-     *           - the event is considered confirmed iff r.confirmed.
-     *
-     * Safety from rep exposure:
-     *   eid, creator, course, and name are immutable types. userVotes is never
-     *   returned directly; getUserVotes() returns an unmodifiable view, and Vote
-     *   and UserID are immutable. Subclass details are immutable records.
+     *   AF(r) = the calendar event r.eid, created by r.creator, titled r.name, for
+     *           course r.course, with type-specific data r.typeField, community score
+     *           r.score, confirmed iff r.confirmed and deleted iff r.deleted.
      */
-    private static final int MAX_NAME_LENGTH = 35;
-    private static final long serialVersionUID = 1L;
-    private final EventID eid;
-    private final UserID creator;
-    private String name;
-    private Course course;
-    private final Map<UserID, Vote> userVotes; 
-    private int score;
-    private int total;
-    private boolean deleted;
-    private boolean confirmed;
-    /**
-     * Constructs a new {@code Event} with the given parameters. <br>
-     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} 
-     * to 0 and initializes {@code deleted} and {@code confirmed} as false.
-     * @param eid 
-     * @param creator
-     * @param course
-     * @param name
-     * @throws NullPointerException if eid, creator, course, or name are null
-     * @throws IllegalArgumentException if name is empty or longer than 35 characters
-     */
-    protected Event(EventID eid, UserID creator, Course course, String name) {
-        this.eid = Objects.requireNonNull(eid, "eid");
-        this.creator = Objects.requireNonNull(creator, "creator");
-        this.course = Objects.requireNonNull(course, "course");
-        this.name = validateName(name);
-        this.userVotes = new HashMap<>();
-        this.score = 0;
-        this.total = 0;
-        this.deleted = false;
-        this.confirmed = false;
-        checkInvariant();
-    }
+    public static final int MAX_NAME_LENGTH = 35;
+    // TODO: placeholder caps
+    /** The most characters allowed in a location. */
+    public static final int MAX_LOCATION_LENGTH = 100;
+    /** The most characters allowed in a link. */
+    public static final int MAX_LINK_LENGTH = 2048;
 
-    private static String validateName(String name) {
+    /**
+     * @throws NullPointerException if eid, creator, course, name, or typeField are null
+     * @throws IllegalArgumentException if name is empty or longer than {@value MAX_NAME_LENGTH} 
+     * characters, if location is longer than {@value MAX_LOCATION_LENGTH} in the case of a
+     * InPersonStudySession, if link is longer than {@value MAX_LINK_LENGTH} in the case of an 
+     * OnlineStudySession, or if the event is both confirmed and deleted
+     */
+    public Event {
+        Objects.requireNonNull(eid, "eid");
+        Objects.requireNonNull(creator, "creator");
+        Objects.requireNonNull(course, "course");
         Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(typeField, "typeField");
+        Objects.requireNonNull(votes, "votes");
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
             throw new IllegalArgumentException(
                     "name must be 1 to " + MAX_NAME_LENGTH + " characters");
         }
-        return name;
-    }
-    /**
-     * @return the unique, non-null ID of this event
-     */
-    public EventID getEid() { 
-        return eid; 
-    }
-
-    /**
-     * @return the non-null ID of the user who created this event
-     */
-    public UserID getCreator() { 
-        return creator; 
-    }
-
-    /**
-     * @return the non-null name of this event
-     */
-    public String getName() {
-        return name;
-    }
-
-    /**
-     * @return the non-null course this event belongs to
-     */
-    public Course getCourse() {
-        return course;
-    }
-
-    /**
-     * @return an unmodifiable, read-only view of each user's current vote on this event;
-     *         users who have not voted (or removed their vote) are absent, and no value is
-     *         Vote.REMOVE. The view reflects later votes applied to this event.
-     */
-    public Map<UserID, Vote> getUserVotes() {
-        return Collections.unmodifiableMap(userVotes);
-    }
-
-    /**
-     * @return the current score of this event: the sum of the values of all votes in
-     *         getUserVotes()
-     */
-    public int getScore() {
-        return score;
-    }
-
-    /**
-     * Changes the name of this event.
-     * @param name the new name, 1 to 35 characters
-     * @throws NullPointerException if name is null
-     * @throws IllegalArgumentException if name is empty or longer than 35 characters
-     */
-    public void setName(String name) {
-        this.name = validateName(name);
-        checkInvariant();
-    }
-
-    /**
-     * Changes the course of this event.
-     * @param course the new course
-     * @throws NullPointerException if course is null
-     */
-    public void setCourse(Course course) {
-        this.course = Objects.requireNonNull(course, "course");
-        checkInvariant();
-    }
-    /**
-     * Records {@code user}'s vote on this event, replacing any vote they cast before.
-     * If {@code vote} is {@code UPVOTE} or {@code DOWNVOTE}, {@code user}'s current
-     * vote becomes {@code vote}. If {@code vote} is {@code REMOVE}, {@code user}'s
-     * existing vote, if any, is removed; if {@code user} has not voted, the votes
-     * are unchanged. <br>
-     *
-     * After the vote, {@code getScore()} is the sum of {@code getValue()} over all
-     * current votes in {@code getUserVotes()}. Let n be the number of users with a
-     * current vote. Then:
-     * <ul>
-     *   <li>if {@code getScore() < 0}, the event is deleted and not confirmed;</li>
-     *   <li>else if {@code getScore() > 2} and {@code getScore() / n > 0.80}, the
-     *       event is confirmed and not deleted;</li>
-     *   <li>otherwise it is neither deleted nor confirmed.</li>
-     * </ul>
-     *
-     * Modifies: this event
-     * @param user the voting user
-     * @param vote the user's vote
-     * @return a VoteRecord holding the score after this vote, whether the event is
-     *         now confirmed, whether it is now deleted, and {@code vote}
-     * @throws NullPointerException if user or vote is null
-     */
-    public VoteRecord applyVote(UserID user, Vote vote) {
-        Objects.requireNonNull(user, "user");
-        Objects.requireNonNull(vote, "vote");
-        if (vote == Vote.REMOVE) {
-            if (userVotes.containsKey(user)) {
-                score -= userVotes.get(user).getValue();
-                userVotes.remove(user);
-                total--;
-            }
-        } else {
-            if (!userVotes.containsKey(user)) {
-                score += vote.getValue();
-                total++;
-            } else {
-                score += vote.getValue() - userVotes.get(user).getValue();
-            }
-            userVotes.put(user, vote);
+        if (confirmed && deleted) {
+            throw new IllegalArgumentException("an event cannot be both confirmed and deleted");
         }
-        if (score < 0) {
-            deleted = true;
-            confirmed = false;
-        } else if (score > 2 && ((double) score) / total > 0.80) {
-            deleted = false;
-            confirmed = true;
-        } else {
-            deleted = false;
-            confirmed = false;
+        if(typeField instanceof TypeField.InPersonStudySession) {
+            if(((TypeField.InPersonStudySession) typeField).location().length() > MAX_LOCATION_LENGTH) {
+                throw new IllegalArgumentException(
+                    "location must be 1 to " + MAX_LOCATION_LENGTH + " characters");
+            }
         }
-        checkInvariant();
-        return new VoteRecord(score, confirmed, deleted, vote);
+        if(typeField instanceof TypeField.OnlineStudySession) {
+            if(((TypeField.OnlineStudySession) typeField).link().toString().length() > MAX_LINK_LENGTH || ((TypeField.OnlineStudySession) typeField).link().toString().length() < 1) {
+                throw new IllegalArgumentException(
+                    "link must be 1 to " + MAX_LINK_LENGTH + " characters");
+            }
+        }
+        if(typeField instanceof TypeField.Deadline) {
+            if(((TypeField.Deadline) typeField).link() != null){
+                if(((TypeField.Deadline) typeField).link().toString().length() < 1 ||  ((TypeField.Deadline) typeField).link().toString().length() > MAX_LINK_LENGTH){
+                throw new IllegalArgumentException(
+                    "link must be 1 to " + MAX_LINK_LENGTH + " characters");
+                }
+            }
+        }
     }
-    /**
-     * @return the non-null, immutable type-specific data for this event
-     */
-    public abstract TypeField getTypeField();
 
     /**
      * @return the non-null main time of the event: the due time for deadlines, the start
      *         time otherwise. Used for filtering.
      */
-    public abstract Instant getTime();
+    public Instant time() {
+        return switch (typeField) {
+            case TypeField.Deadline d -> d.dueAt();
+            case TypeField.Exam e -> e.startAt();
+            case TypeField.StudySession s -> s.startAt();
+        };
+    }
 
     /**
-     * Checks that the rep invariant holds. Assertions only run with {@code java -ea}.
+     * Two events are equal if they have the same id, i.e. they are snapshots of the same
+     * stored event. Snapshots read at different times are equal even if the event's
+     * details or votes changed in between.
+     *
+     * @param o the object to compare with
+     * @return true iff {@code o} is an Event with the same eid
      */
-    protected void checkInvariant() {
-        assert eid != null : "eid is null";
-        assert creator != null : "creator is null";
-        assert course != null : "course is null";
-        assert name != null : "name is null";
-        assert !name.isEmpty() && name.length() <= MAX_NAME_LENGTH : "bad name length";
-        assert userVotes != null : "userVotes is null";
-
-        int sum = 0;
-        for (Map.Entry<UserID, Vote> entry : userVotes.entrySet()) {
-            assert entry.getKey() != null : "null voter";
-            assert entry.getValue() != null : "null vote";
-            assert entry.getValue() != Vote.REMOVE : "REMOVE stored as a vote";
-            sum += entry.getValue().getValue();
-        }
-        assert score == sum : "score does not match votes";
-        assert total == userVotes.size() : "total does not match number of voters";
-        assert deleted == (score < 0) : "deleted is inconsistent with score";
-        assert confirmed == (score > 2 && (double) score / total > 0.80)
-                : "confirmed is inconsistent with score/total";
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof Event other && eid.equals(other.eid);
     }
-}      
+
+    /**
+     * @return a hash code consistent with {@link #equals}: it depends only on eid
+     */
+    @Override
+    public int hashCode() {
+        return eid.hashCode();
+    }
+
+    /**
+     * Checks whether this event and {@code other} describe the same proposed event: they
+     * have the same course, the same name, and equal type-specific data. The id, creator,
+     * votes, score, confirmed and deleted state are not compared, so a resubmission of an
+     * existing event is a duplicate of it even though it has a different id or votes.
+     *
+     * @param other the event to compare with
+     * @return true iff {@code other} has the same course, name and typeField as this event
+     * @throws NullPointerException if other is null
+     */
+    public boolean isDuplicateOf(Event other) {
+        Objects.requireNonNull(other, "other");
+        return course == other.course
+                && name.equals(other.name)
+                && typeField.equals(other.typeField);
+    }
+
+    /** @return true iff this event has a link whose host is not on the trusted list */
+    public boolean hasUntrustedLink() { 
+        //TODO: Test for trusted sites
+        return false;
+    }
+}
