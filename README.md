@@ -7,7 +7,7 @@
 |----------|-------------|------------------------|
 | Adam  | adam-abo    | Backend Lead Developer |
 | Krish | KrishAlluru | Frontend Developer     |
-| Leo  | leo-d-cpen  | Frotend Lead Designer  |
+| Leo  | leo-d-cpen  | Frontend Lead Designer  |
 | Keene | Horse-5-333 | Project Manager        |
 | Ryan  | nuko2nd     | Backend Designer       |
 
