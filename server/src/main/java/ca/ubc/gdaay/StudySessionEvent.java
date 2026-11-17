@@ -9,7 +9,8 @@ public class StudySessionEvent extends Event {
 
     /**
      * Constructs a new {@code StudySessionEvent} with the given parameters. <br>
-     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} to 0 and initializes {@code deleted} and {@code confirmed} as false.
+     * Creates new {@code userVotes} {@code HashMap}, sets {@code score}
+     * to 0 and initializes {@code deleted} and {@code confirmed} as false.
      * @param eid
      * @param creator
      * @param course
@@ -27,7 +28,9 @@ public class StudySessionEvent extends Event {
     /**
      * @return the non-null, immutable study session details (online or in-person) of this event
      */
-    public TypeField.StudySession getDetails() { return details; }
+    public TypeField.StudySession getDetails() {
+        return details;
+    }
 
     public void setDetails(TypeField.StudySession details) {
         this.details = Objects.requireNonNull(details, "details");
@@ -37,11 +40,15 @@ public class StudySessionEvent extends Event {
      * @return the same object as getDetails()
      */
     @Override
-    public TypeField getTypeField() { return details; }
+    public TypeField getTypeField() {
+        return details;
+    }
 
     /**
      * @return the non-null start time of this study session
      */
     @Override
-    public Instant getTime() { return details.startAt(); }
+    public Instant getTime() {
+        return details.startAt();
+    }
 }

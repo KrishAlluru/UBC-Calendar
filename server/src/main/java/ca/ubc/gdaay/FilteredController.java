@@ -1,6 +1,6 @@
 package ca.ubc.gdaay;
 import java.util.List;
-class FilteredController{
+class FilteredController {
     private final SharedCalendarModel model;
 
     /**

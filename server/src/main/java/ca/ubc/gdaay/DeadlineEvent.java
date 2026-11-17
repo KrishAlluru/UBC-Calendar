@@ -9,7 +9,8 @@ public class DeadlineEvent extends Event {
 
     /**
      * Constructs a new {@code DeadlineEvent} with the given parameters. <br>
-     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} to 0 and initializes {@code deleted} and {@code confirmed} as false.
+     * Creates new {@code userVotes} {@code HashMap}, sets {@code score}
+     * to 0 and initializes {@code deleted} and {@code confirmed} as false.
      * @param eid
      * @param creator
      * @param course
@@ -27,7 +28,9 @@ public class DeadlineEvent extends Event {
     /**
      * @return the non-null, immutable deadline details (due time and optional link) of this event
      */
-    public TypeField.Deadline getDetails() { return details; }
+    public TypeField.Deadline getDetails() {
+        return details;
+    }
 
     public void setDetails(TypeField.Deadline details) {
         this.details = Objects.requireNonNull(details, "details");
@@ -37,11 +40,15 @@ public class DeadlineEvent extends Event {
      * @return the same object as getDetails()
      */
     @Override
-    public TypeField getTypeField() { return details; }
+    public TypeField getTypeField() {
+        return details;
+    }
 
     /**
      * @return the non-null time this deadline is due
      */
     @Override
-    public Instant getTime() { return details.dueAt(); }
+    public Instant getTime() {
+        return details.dueAt();
+    }
 }

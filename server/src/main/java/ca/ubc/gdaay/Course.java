@@ -1,5 +1,5 @@
 package ca.ubc.gdaay;
-public enum Course{
+public enum Course {
     CPEN281,
     CPEN221,
     CPEN211,

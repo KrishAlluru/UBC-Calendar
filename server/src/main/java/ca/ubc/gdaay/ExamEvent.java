@@ -9,7 +9,8 @@ public class ExamEvent extends Event {
 
     /**
      * Constructs a new {@code ExamEvent} with the given parameters. <br>
-     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} to 0 and initializes {@code deleted} and {@code confirmed} as false.
+     * Creates new {@code userVotes} {@code HashMap}, sets {@code score}
+     * to 0 and initializes {@code deleted} and {@code confirmed} as false.
      * @param eid
      * @param creator
      * @param course
@@ -27,7 +28,9 @@ public class ExamEvent extends Event {
     /**
      * @return the non-null, immutable exam details (start, optional end, optional location) of this event
      */
-    public TypeField.Exam getDetails() { return details; }
+    public TypeField.Exam getDetails() {
+        return details;
+    }
 
     public void setDetails(TypeField.Exam details) {
         this.details = Objects.requireNonNull(details, "details");
@@ -37,11 +40,15 @@ public class ExamEvent extends Event {
      * @return the same object as getDetails()
      */
     @Override
-    public TypeField getTypeField() { return details; }
+    public TypeField getTypeField() {
+        return details;
+    }
 
     /**
      * @return the non-null start time of this exam
      */
     @Override
-    public Instant getTime() { return details.startAt(); }
+    public Instant getTime() {
+        return details.startAt();
+    }
 }

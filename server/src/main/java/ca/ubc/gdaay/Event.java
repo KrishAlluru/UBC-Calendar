@@ -49,7 +49,8 @@ public abstract class Event implements Serializable {
     private boolean confirmed;
     /**
      * Constructs a new {@code Event} with the given parameters. <br>
-     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} to 0 and initializes {@code deleted} and {@code confirmed} as false.
+     * Creates new {@code userVotes} {@code HashMap}, sets {@code score} 
+     * to 0 and initializes {@code deleted} and {@code confirmed} as false.
      * @param eid 
      * @param creator
      * @param course
@@ -81,35 +82,47 @@ public abstract class Event implements Serializable {
     /**
      * @return the unique, non-null ID of this event
      */
-    public EventID getEid() { return eid; }
+    public EventID getEid() { 
+        return eid; 
+    }
 
     /**
      * @return the non-null ID of the user who created this event
      */
-    public UserID getCreator() { return creator; }
+    public UserID getCreator() { 
+        return creator; 
+    }
 
     /**
      * @return the non-null name of this event
      */
-    public String getName() { return name; }
+    public String getName() {
+        return name;
+    }
 
     /**
      * @return the non-null course this event belongs to
      */
-    public Course getCourse() { return course; }
+    public Course getCourse() {
+        return course;
+    }
 
     /**
      * @return an unmodifiable, read-only view of each user's current vote on this event;
      *         users who have not voted (or removed their vote) are absent, and no value is
      *         Vote.REMOVE. The view reflects later votes applied to this event.
      */
-    public Map<UserID, Vote> getUserVotes() {return Collections.unmodifiableMap(userVotes);}
+    public Map<UserID, Vote> getUserVotes() {
+        return Collections.unmodifiableMap(userVotes);
+    }
 
     /**
      * @return the current score of this event: the sum of the values of all votes in
      *         getUserVotes()
      */
-    public int getScore() {return score;}
+    public int getScore() {
+        return score;
+    }
 
     /**
      * Changes the name of this event.
@@ -159,28 +172,27 @@ public abstract class Event implements Serializable {
         Objects.requireNonNull(user, "user");
         Objects.requireNonNull(vote, "vote");
         if (vote == Vote.REMOVE) {
-            if(userVotes.containsKey(user)){
+            if (userVotes.containsKey(user)) {
                 score -= userVotes.get(user).getValue();
                 userVotes.remove(user);
                 total--;
             }
         } else {
-            if (!userVotes.containsKey(user)) { 
-                score += vote.getValue(); 
+            if (!userVotes.containsKey(user)) {
+                score += vote.getValue();
                 total++;
+            } else {
+                score += vote.getValue() - userVotes.get(user).getValue();
             }
-            else { score += vote.getValue() - userVotes.get(user).getValue(); }
-            userVotes.put(user,vote);
+            userVotes.put(user, vote);
         }
-        if(score < 0){ 
-            deleted = true; 
+        if (score < 0) {
+            deleted = true;
             confirmed = false;
-        }
-        else if (score > 2 && ((double) score) / total > 0.80){
+        } else if (score > 2 && ((double) score) / total > 0.80) {
             deleted = false;
             confirmed = true;
-        }
-        else {
+        } else {
             deleted = false;
             confirmed = false;
         }
@@ -201,7 +213,7 @@ public abstract class Event implements Serializable {
     /**
      * Checks that the rep invariant holds. Assertions only run with {@code java -ea}.
      */
-    protected void checkInvariant(){
+    protected void checkInvariant() {
         assert eid != null : "eid is null";
         assert creator != null : "creator is null";
         assert course != null : "course is null";
