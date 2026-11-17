@@ -54,7 +54,7 @@ final class Database {
                     end_at   INTEGER,                       -- NULL if the event has no end time
                     location TEXT,                          -- for exams and in-person study sessions
                     link     TEXT,                          -- for deadlines and online study sessions
-                    deleted  INTEGER NOT NULL DEFAULT 0     -- 1 once it gets deleted
+                    deleted  INTEGER NOT NULL DEFAULT 0,    -- 1 once it gets deleted
                     confirmed INTEGER NOT NULL DEFAULT 0    -- 1 once it gets confirmed
                 )""");
             statement.execute("""
