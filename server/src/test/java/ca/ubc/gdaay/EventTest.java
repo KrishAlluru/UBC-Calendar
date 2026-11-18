@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -40,36 +41,108 @@ class EventTest {
     static final TypeField DEADLINE = new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1"));
 
     static Event make(String name, TypeField tf) {
-        return new Event(EID, CREATOR, Course.CPEN221, name, tf, Map.of(), 0, false, false);
+        return new Event(EID, CREATOR, Course.CPEN221, name, tf, Map.of(), false);
+    }
+
+    /** Returns a vote map where users 1..ups upvote and the next downs users downvote. */
+    static Map<UserID, Vote> votes(int ups, int downs) {
+        Map<UserID, Vote> votes = new HashMap<>();
+        for (int i = 1; i <= ups; i++) {
+            votes.put(new UserID(i), Vote.UPVOTE);
+        }
+        for (int i = ups + 1; i <= ups + downs; i++) {
+            votes.put(new UserID(i), Vote.DOWNVOTE);
+        }
+        return votes;
+    }
+
+    /** Builds a deadline event with the given votes and deleted state. */
+    static Event withVotes(int ups, int downs, boolean deleted) {
+        return new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, votes(ups, downs), deleted);
     }
 
     // ------------------------------------------------------------ Event
 
     @Test
     void constructorStoresComponents() {
-        Event e = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), 3, true, false);
+        Map<UserID, Vote> votes = votes(3, 0);
+        Event e = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, votes, false);
         assertEquals(EID, e.eid());
         assertEquals(CREATOR, e.creator());
         assertEquals(Course.CPEN221, e.course());
         assertEquals("MP1", e.name());
         assertEquals(DEADLINE, e.typeField());
-        assertEquals(3, e.score());
-        assertEquals(true, e.confirmed());
-        assertEquals(false, e.deleted());
+        assertEquals(votes, e.votes());
+        assertFalse(e.deleted());
+    }
+
+    @Test
+    void votesAreCopiedAndUnmodifiable() {
+        Map<UserID, Vote> votes = votes(1, 0);
+        Event e = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, votes, false);
+        votes.put(new UserID(99), Vote.DOWNVOTE);   // changing the caller's map...
+        assertEquals(1, e.votes().size());          // ...does not change the event
+        assertThrows(UnsupportedOperationException.class,
+                () -> e.votes().put(new UserID(99), Vote.DOWNVOTE));
+    }
+
+    // ------------------------------------------------------------ score and confirmed
+
+    @Test
+    void scoreIsSumOfVotes() {
+        assertEquals(0, withVotes(0, 0, false).score());
+        assertEquals(3, withVotes(3, 0, false).score());
+        assertEquals(-2, withVotes(0, 2, false).score());
+        assertEquals(2, withVotes(5, 3, false).score());
+    }
+
+    @Test
+    void noVotesIsNotConfirmed() {
+        assertFalse(withVotes(0, 0, false).confirmed());
+    }
+
+    @Test
+    void scoreBelowThresholdIsNotConfirmed() {
+        // Unanimous, but the score is one short of the threshold.
+        assertFalse(withVotes(Event.CONFIRMED_THRESHOLD - 1, 0, false).confirmed());
+    }
+
+    @Test
+    void unanimousScoreAtThresholdIsConfirmed() {
+        assertTrue(withVotes(Event.CONFIRMED_THRESHOLD, 0, false).confirmed());
+    }
+
+    @Test
+    void highScoreWithLowRatioIsNotConfirmed() {
+        // Score 3 reaches the threshold, but 5 of 7 voters upvoting is well below the ratio.
+        assertFalse(withVotes(5, 2, false).confirmed());
+    }
+
+    @Test
+    void highScoreWithHighRatioIsConfirmed() {
+        // Score 9 from 11 voters: clearly above both the threshold and the ratio.
+        assertTrue(withVotes(10, 1, false).confirmed());
+    }
+
+    @Test
+    void deletedEventIsNeverConfirmed() {
+        Event e = withVotes(Event.CONFIRMED_THRESHOLD + 5, 0, true);
+        assertTrue(e.deleted());
+        assertFalse(e.confirmed());
     }
 
     @Test
     void constructorRejectsNullComponents() {
         assertThrows(NullPointerException.class,
-                () -> new Event(null, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), 0, false, false));
+                () -> new Event(null, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new Event(EID, null, Course.CPEN221, "MP1", DEADLINE, Map.of(), 0, false, false));
+                () -> new Event(EID, null, Course.CPEN221, "MP1", DEADLINE, Map.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new Event(EID, CREATOR, null, "MP1", DEADLINE, Map.of(), 0, false, false));
+                () -> new Event(EID, CREATOR, null, "MP1", DEADLINE, Map.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new Event(EID, CREATOR, Course.CPEN221, null, DEADLINE, Map.of(), 0, false, false));
+                () -> new Event(EID, CREATOR, Course.CPEN221, null, DEADLINE, Map.of(), false));
         assertThrows(NullPointerException.class,
-                () -> new Event(EID, CREATOR, Course.CPEN221, "MP1", null, Map.of(), 0, false, false));
+                () -> new Event(EID, CREATOR, Course.CPEN221, "MP1", null, Map.of(), false));
     }
 
     @Test
@@ -79,12 +152,6 @@ class EventTest {
         assertDoesNotThrow(() -> make("a".repeat(Event.MAX_NAME_LENGTH), DEADLINE));
         assertThrows(IllegalArgumentException.class,
                 () -> make("a".repeat(Event.MAX_NAME_LENGTH + 1), DEADLINE));
-    }
-
-    @Test
-    void cannotBeBothConfirmedAndDeleted() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), 0, true, true));
     }
 
     static Stream<Arguments> timeCases() {
@@ -106,26 +173,37 @@ class EventTest {
         // Same id, different everything else: equal.
         Event a = make("MP1", DEADLINE);
         Event b = new Event(EID, new UserID(7), Course.MATH253, "MP2", new TypeField.Deadline(T1, null),
-                Map.of(new UserID(7), Vote.UPVOTE), 3, true, false);
+                Map.of(new UserID(7), Vote.UPVOTE), false);
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
         // Different id, same everything else: not equal.
         assertNotEquals(a, new Event(new EventID(2), CREATOR, Course.CPEN221, "MP1", DEADLINE,
-                Map.of(), 0, false, false));
+                Map.of(), false));
     }
 
     @Test
     void isDuplicateOfIgnoresIdCreatorVotesAndState() {
-        Event a = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), 0, false, false);
+        Event a = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), false);
         Event b = new Event(new EventID(2), new UserID(7), Course.CPEN221, "MP1", DEADLINE,
-                Map.of(new UserID(7), Vote.UPVOTE), 3, true, false);
+                Map.of(new UserID(7), Vote.UPVOTE), false);
         assertTrue(a.isDuplicateOf(b));
         assertTrue(b.isDuplicateOf(a));
         assertFalse(a.isDuplicateOf(
-                new Event(EID, CREATOR, Course.MATH253, "MP1", DEADLINE, Map.of(), 0, false, false)));
+                new Event(EID, CREATOR, Course.MATH253, "MP1", DEADLINE, Map.of(), false)));
         assertFalse(a.isDuplicateOf(make("MP2", DEADLINE)));
         assertFalse(a.isDuplicateOf(make("MP1", new TypeField.Deadline(T1, null))));
         assertThrows(NullPointerException.class, () -> a.isDuplicateOf(null));
+    }
+
+    @Test
+    void isDuplicateOfIgnoresNameCase() {
+        Event a = make("Midterm Review", DEADLINE);
+        assertTrue(a.isDuplicateOf(make("midterm review", DEADLINE)));
+        assertTrue(a.isDuplicateOf(make("MIDTERM REVIEW", DEADLINE)));
+        assertTrue(make("midterm review", DEADLINE).isDuplicateOf(a));
+        // Ignoring case must not make different names match.
+        assertFalse(a.isDuplicateOf(make("Midterm Reviews", DEADLINE)));
+        assertFalse(a.isDuplicateOf(make("Midterm_Review", DEADLINE)));
     }
 
     // ------------------------------------------------------------ TypeField
