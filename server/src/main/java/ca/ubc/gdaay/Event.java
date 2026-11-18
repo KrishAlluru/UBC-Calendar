@@ -16,12 +16,10 @@ import java.util.Objects;
  * @param course    the non-null course this event belongs to
  * @param name      the non-null name of this event, 1 to 35 characters
  * @param typeField the non-null, immutable type-specific data for this event
- * @param score     the sum of the values of all current votes on this event
- * @param confirmed whether the event is confirmed by the community
  * @param deleted   whether the event is deleted by the community
  */
 public record Event(EventID eid, UserID creator, Course course, String name,
-                    TypeField typeField, Map<UserID,Vote> votes, int score, boolean confirmed, boolean deleted) {
+                    TypeField typeField, Map<UserID,Vote> votes, boolean deleted) {
     /*
      * Rep invariant:
      *   eid, creator, course, name, typeField != null
@@ -36,12 +34,15 @@ public record Event(EventID eid, UserID creator, Course course, String name,
      *           r.score, confirmed iff r.confirmed and deleted iff r.deleted.
      */
     public static final int MAX_NAME_LENGTH = 35;
-    // TODO: placeholder caps
     /** The most characters allowed in a location. */
     public static final int MAX_LOCATION_LENGTH = 100;
     /** The most characters allowed in a link. */
     public static final int MAX_LINK_LENGTH = 2048;
-
+    /** The number more endorsements an event needs to have than deletion votes */
+    public static final int CONFIRMED_THRESHOLD = 3;
+    /** The ratio of endorsements to total votes needed for an endorsement */
+    public static final double CONFIRMED_RATIO = 0.80;
+    
     /**
      * @throws NullPointerException if eid, creator, course, name, or typeField are null
      * @throws IllegalArgumentException if name is empty or longer than {@value MAX_NAME_LENGTH} 
@@ -59,9 +60,6 @@ public record Event(EventID eid, UserID creator, Course course, String name,
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
             throw new IllegalArgumentException(
                     "name must be 1 to " + MAX_NAME_LENGTH + " characters");
-        }
-        if (confirmed && deleted) {
-            throw new IllegalArgumentException("an event cannot be both confirmed and deleted");
         }
         if(typeField instanceof TypeField.InPersonStudySession) {
             if(((TypeField.InPersonStudySession) typeField).location().length() > MAX_LOCATION_LENGTH) {
@@ -83,6 +81,7 @@ public record Event(EventID eid, UserID creator, Course course, String name,
                 }
             }
         }
+        votes = Map.copyOf(votes);
     }
 
     /**
@@ -96,7 +95,15 @@ public record Event(EventID eid, UserID creator, Course course, String name,
             case TypeField.StudySession s -> s.startAt();
         };
     }
+    public int score() {
+        return votes.values().stream().mapToInt(Vote::getValue).sum();
+    }
 
+    /** @return true iff this event is not deleted, its score is at or above {@value CONFIRMED_THRESHOLD} 
+     *          and the ratio of endorsements to total votes is above {@value CONFIRMED_RATIO}*/
+    public boolean confirmed() {
+        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) score())/votes.size() >= CONFIRMED_RATIO ;
+    }
     /**
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
@@ -131,7 +138,7 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     public boolean isDuplicateOf(Event other) {
         Objects.requireNonNull(other, "other");
         return course == other.course
-                && name.equals(other.name)
+                && name.equalsIgnoreCase(other.name)
                 && typeField.equals(other.typeField);
     }
 

@@ -122,7 +122,7 @@ class SharedCalendarModel {
         // Building the Event checks the name, location, and link.
         HashMap<UserID,Vote> voteMap = new HashMap<>();
         voteMap.put(uid, Vote.UPVOTE);
-        Event event = new Event(new EventID(id), uid, course, name, typeFields, voteMap, 1, false, false);
+        Event event = new Event(new EventID(id), uid, course, name, typeFields, voteMap, false);
 
         // Auto-endorse
         try (PreparedStatement endorse = connection.prepareStatement("""
@@ -149,7 +149,7 @@ class SharedCalendarModel {
         // "IS" instead of "=" so that NULL matches NULL (end_at, location, link are optional).
         try (PreparedStatement query = connection.prepareStatement("""
                 SELECT id FROM events
-                WHERE deleted = 0 AND course = ? AND name = ? AND type = ? AND start_at = ?
+                WHERE deleted = 0 AND course = ? AND name = ? COLLATE NOCASE AND type = ? AND start_at = ?
                   AND end_at IS ? AND location IS ? AND link IS ?
                 LIMIT 1""")) {
             query.setString(1, course.name());
@@ -370,10 +370,8 @@ class SharedCalendarModel {
         Row rowFields = new Row(row.getString("type"), start, end,
                 row.getString("location"), row.getString("link"));
         boolean deleted = row.getBoolean("deleted");
-        boolean confirmed = row.getBoolean("confirmed");
 
         HashMap<UserID, Vote> votes = new HashMap<>();
-        int score = 0;
         try (PreparedStatement query = connection.prepareStatement(
                 "SELECT user_id, value FROM votes WHERE event_id = ?")) {
             query.setInt(1, eid.eid());
@@ -386,13 +384,11 @@ class SharedCalendarModel {
                         default -> throw new SQLException("invalid vote value in database: " + value);
                     };
                     votes.put(new UserID(voteRows.getInt("user_id")), vote);
-                    score += value;
                 }
             }
         }
-
         return new Event(eid, creator, course, name, rowFields.toTypeField(),
-                votes, score, confirmed, deleted);
+                votes, deleted);
     }
 
 
