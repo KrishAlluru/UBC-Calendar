@@ -148,24 +148,28 @@ class SharedCalendarModel {
             throws SQLException {
         // "IS" instead of "=" so that NULL matches NULL (end_at, location, link are optional).
         try (PreparedStatement query = connection.prepareStatement("""
-                SELECT id FROM events
-                WHERE deleted = 0 AND course = ? AND name = ? COLLATE NOCASE AND type = ? AND start_at = ?
-                  AND end_at IS ? AND location IS ? AND link IS ?
-                LIMIT 1""")) {
+                SELECT id, name FROM events
+                WHERE deleted = 0 AND course = ? AND type = ? AND start_at = ?
+                  AND end_at IS ? AND location IS ? AND link IS ?""")) {
             query.setString(1, course.name());
-            query.setString(2, name);
-            query.setString(3, row.type());
-            query.setLong(4, row.start().getEpochSecond());
+            query.setString(2, row.type());
+            query.setLong(3, row.start().getEpochSecond());
             if (row.end() == null) {
-                query.setNull(5, Types.INTEGER);
+                query.setNull(4, Types.INTEGER);
             } else {
-                query.setLong(5, row.end().getEpochSecond());
+                query.setLong(4, row.end().getEpochSecond());
             }
-            query.setString(6, row.location());
-            query.setString(7, row.link());
+            query.setString(5, row.location());
+            query.setString(6, row.link());
+            // Every matching event's id -> name; the name is compared in Java below.
             try (ResultSet result = query.executeQuery()) {
-                return result.next() ? new EventID(result.getInt("id")) : null;
+                while (result.next()) {
+                    if(Event.nameEquals(result.getString("name"), name)){
+                        return new EventID(result.getInt("id"));
+                    }
+                }
             }
+            return null;
         }
     }
 

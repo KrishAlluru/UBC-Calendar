@@ -1,8 +1,10 @@
 package ca.ubc.gdaay;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 /**
  * An immutable snapshot of one calendar event, as read from the database.
  * The database is the source of truth; an {@code Event} is only a representation
@@ -127,9 +129,10 @@ public record Event(EventID eid, UserID creator, Course course, String name,
 
     /**
      * Checks whether this event and {@code other} describe the same proposed event: they
-     * have the same course, the same name, and equal type-specific data. The id, creator,
-     * votes, score, confirmed and deleted state are not compared, so a resubmission of an
-     * existing event is a duplicate of it even though it has a different id or votes.
+     * have the same course, the same name (as according to {@link nameEquals}), and equal 
+     * type-specific data. The id, creator, votes, score, confirmed and deleted state are 
+     * not compared, so a resubmission of an existing event is a duplicate of it even 
+     * though it has a different id or votes.
      *
      * @param other the event to compare with
      * @return true iff {@code other} has the same course, name and typeField as this event
@@ -138,8 +141,38 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     public boolean isDuplicateOf(Event other) {
         Objects.requireNonNull(other, "other");
         return course == other.course
-                && name.equalsIgnoreCase(other.name)
+                && nameEquals(this.name(),other.name())
                 && typeField.equals(other.typeField);
+    }
+    /**
+     * Checks whether two names are the same once cleaned (see {@link #clean}), so names
+     * that differ only in case, spaces or punctuation are treated as equal.
+     *
+     * @param name1 a name
+     * @param name2 another name
+     * @return true iff clean(name1) equals clean(name2)
+     * @throws NullPointerException if name1 or name2 is null
+     */
+    public static boolean nameEquals(String name1, String name2) {
+        String cleanedName1 = clean(name1);
+        String cleanedName2 = clean(name2);
+        return cleanedName1.equals(cleanedName2);
+    }
+
+    /** Matches every character that is not a letter or a digit (in any language). */
+    private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^\\p{L}\\p{N}]");
+
+    /**
+     * Reduces {@code s} to its letters and digits, in lowercase. For example,
+     * {@code "MP-1: Review!"} becomes {@code "mp1review"}.
+     *
+     * @param s the string to clean
+     * @return {@code s} with every character that is not a letter or digit removed,
+     *         converted to lowercase
+     * @throws NullPointerException if s is null
+     */
+    static String clean(String s) {
+        return NON_ALPHANUMERIC.matcher(s).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
     /** @return true iff this event has a link whose host is not on the trusted list */

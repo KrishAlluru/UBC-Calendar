@@ -203,7 +203,32 @@ class EventTest {
         assertTrue(make("midterm review", DEADLINE).isDuplicateOf(a));
         // Ignoring case must not make different names match.
         assertFalse(a.isDuplicateOf(make("Midterm Reviews", DEADLINE)));
-        assertFalse(a.isDuplicateOf(make("Midterm_Review", DEADLINE)));
+        assertFalse(a.isDuplicateOf(make("Midterm Review 2", DEADLINE)));
+    }
+
+    @Test
+    void isDuplicateOfIgnoresSpacesAndPunctuation() {
+        Event a = make("Midterm Review", DEADLINE);
+        assertTrue(a.isDuplicateOf(make("Midterm_Review", DEADLINE)));
+        assertTrue(a.isDuplicateOf(make("midterm-review!", DEADLINE)));
+        assertTrue(a.isDuplicateOf(make("  MidtermReview  ", DEADLINE)));
+    }
+
+    @Test
+    void cleanKeepsOnlyLowercaseLettersAndDigits() {
+        assertEquals("mp1review", Event.clean("MP-1: Review!"));
+        assertEquals("cpen221", Event.clean("CPEN 221"));
+        assertEquals("révision", Event.clean("Révision"));   // non-English letters are kept
+        assertEquals("", Event.clean("!?-_ "));
+        assertEquals("", Event.clean(""));
+    }
+
+    @Test
+    void nameEqualsComparesCleanedNames() {
+        assertTrue(Event.nameEquals("MP1", "mp-1"));
+        assertTrue(Event.nameEquals("Lab 3", "LAB3"));
+        assertFalse(Event.nameEquals("Lab 3", "Lab 4"));
+        assertThrows(NullPointerException.class, () -> Event.nameEquals(null, "MP1"));
     }
 
     // ------------------------------------------------------------ TypeField
