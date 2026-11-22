@@ -48,7 +48,7 @@ function submit() {
     return
   }
   if (locationOrLink && draft.type === 'deadline' && locationOrLink.length > 2048){
-    alert('Link must be 100 characters or less')
+    alert('Link must be 2048 characters or less')
     return
   }
 
