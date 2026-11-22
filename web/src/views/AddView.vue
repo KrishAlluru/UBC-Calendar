@@ -16,27 +16,66 @@ const draft = reactive({
   course: '',
   type: 'deadline',
   whenLocal: '',
-  locationOrLink: ''
+  endLocal: '',             //optional end time for exam OR studySession
+  studyFormat: 'physical',   //physical or online for studySession
+  locationOrLink: ''        
 })
 
 function submit() {
   //check rules for length. (name < 35 chars), (locationOrLink < 35 chars (for type exam))
   // , (locationOrLink < 100 chars (for type deadline))
 
-  if (draft.name.length > 35){
+  const name = draft.name.trim()
+  const locationOrLink = draft.locationOrLink.trim()
+
+  if(!name){
+    alert('Name is required')
+    return
+  }
+  if (name.length > 35){
     alert('Name must be 35 characters or less')
     return
   }
-  if (draft.locationOrLink && draft.type === 'exam' && draft.locationOrLink.length > 35){
+  //optional end-time check
+  if ((draft.type === 'exam' || draft.type === 'studySession') && draft.endLocal){
+    if (Date.parse(draft.endLocal) <= Date.parse(draft.whenLocal)){
+      alert('End time must be after start time')
+      return
+    }
+  }
+  if (locationOrLink && draft.type === 'exam' && locationOrLink.length > 35){
     alert('Location must be 35 characters or less')
     return
   }
-  if (draft.locationOrLink && draft.type === 'deadline' && draft.locationOrLink.length > 100){
+  //100 chars may not be reasonable for a link so change this.
+  if (locationOrLink && draft.type === 'deadline' && locationOrLink.length > 100){
     alert('Link must be 100 characters or less')
     return
   }
+
+  if (draft.type === 'studySession') {
+    if (draft.studyFormat === 'physical') {
+      if (!locationOrLink) {
+        alert('Location is required for a physical study session')
+        return
+      }
+      if (locationOrLink.length > 35) {
+        alert('Location must be 35 characters or less')
+        return
+      }
+    } else if (draft.studyFormat === 'online') {
+      if (!locationOrLink) {
+        alert('Link is required for an online study session')
+        return
+      }
+      if (locationOrLink.length > 100) {
+        alert('Link must be 100 characters or less')
+        return
+      }
+    }
+  }
   //emits event data to ContributeController
-  emit('submit', { ...draft })
+  emit('submit', { ...draft, name, locationOrLink })
 }
 
 function cancel() {
@@ -45,6 +84,8 @@ function cancel() {
   draft.course = ''
   draft.type = 'deadline'
   draft.whenLocal = ''
+  draft.endLocal = ''
+  draft.studyFormat = 'physical'
   draft.locationOrLink = ''
   emit('cancel')
 }
@@ -83,6 +124,23 @@ function cancel() {
         Date and time
         <input v-model="draft.whenLocal" type="datetime-local" required/>
       </label>
+
+      <label v-if="draft.type === 'exam' || draft.type === 'studySession'">
+        End time (optional)
+        <input v-model="draft.endLocal" type="datetime-local" />
+      </label>
+
+      <fieldset v-if="draft.type === 'studySession'">
+        <legend>Format</legend>
+        <label>
+          <input v-model="draft.studyFormat" type="radio" value="physical" />
+          Physical
+        </label>
+        <label>
+          <input v-model="draft.studyFormat" type="radio" value="online" />
+          Online
+        </label>
+      </fieldset>
 
       <label>
         Location or link
