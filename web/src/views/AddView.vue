@@ -47,8 +47,7 @@ function submit() {
     alert('Location must be 35 characters or less')
     return
   }
-  //100 chars may not be reasonable for a link so this needs to be changed.
-  if (locationOrLink && draft.type === 'deadline' && locationOrLink.length > 100){
+  if (locationOrLink && draft.type === 'deadline' && locationOrLink.length > 2048){
     alert('Link must be 100 characters or less')
     return
   }
