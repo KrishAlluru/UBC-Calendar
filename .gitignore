@@ -5,6 +5,10 @@ build/
 !**/src/test/**/build/
 .kotlin
 
+### SQLite Database ###
+*.db
+*.db-*
+
 ### IntelliJ IDEA ###
 .idea/modules.xml
 .idea/jarRepositories.xml
