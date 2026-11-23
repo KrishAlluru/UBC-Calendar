@@ -1,4 +1,24 @@
 <script setup>
+
+/**
+ * AddView: form for proposing a new event.
+ *
+ * Props:
+ *   courses: string[]  valid course codes to choose from
+ *
+ * Emits:
+ *   submit(payload)  payload has name, course, type, whenLocal, and
+ *                    optionally endLocal, studyFormat, locationOrLink.
+ *                    Times are local datetime-local strings (not UTC yet).
+ *   cancel()         the draft has been reset
+ *
+ * Draft invariants:
+ *   - endLocal is only meaningful for exam and studySession
+ *   - studyFormat is only meaningful for studySession
+ *   - locationOrLink is a location for exam and physical studySession,
+ *     and a link for deadline and online studySession
+ */
+
 import { reactive } from 'vue'
 
 const props = defineProps({
@@ -21,6 +41,9 @@ const draft = reactive({
   locationOrLink: ''        
 })
 
+// Requires: draft is filled in by the form.
+// Effects: alerts and returns if any rule fails (#21, #23, #47, #48);
+//          otherwise emits 'submit' with the trimmed values.
 function submit() {
   //check rules for length. (name < 35 chars), (locationOrLink < 35 chars (for type exam))
   // , (locationOrLink < 100 chars (for type deadline))
@@ -67,8 +90,8 @@ function submit() {
         alert('Link is required for an online study session')
         return
       }
-      if (locationOrLink.length > 100) {
-        alert('Link must be 100 characters or less')
+      if (locationOrLink.length > 2048) {
+        alert('Link must be 2048 characters or less')
         return
       }
     }
