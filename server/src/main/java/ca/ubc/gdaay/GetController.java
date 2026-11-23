@@ -1,5 +1,5 @@
 package ca.ubc.gdaay;
-class GetController{
+class GetController {
     private final SharedCalendarModel model;
 
     /**

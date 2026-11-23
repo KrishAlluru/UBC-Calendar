@@ -1,5 +1,5 @@
 package ca.ubc.gdaay;
-class ContributeController{
+class ContributeController {
     private final SharedCalendarModel model;
 
     /**
@@ -11,7 +11,7 @@ class ContributeController{
         this.model = java.util.Objects.requireNonNull(model, "model");
     }
 
-    public EventID addEvent(UserID uid, Course course, String name, TypeField typeFields){
+    public EventID addEvent(UserID uid, Course course, String name, TypeField typeFields) {
         //TODO: add event to SharedCalendarModel
         return null;
     }
