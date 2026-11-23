@@ -29,11 +29,13 @@ dependencies {
 
 application {
     mainClass.set("ca.ubc.gdaay.Main")
+    applicationDefaultJvmArgs = listOf("--enable-native-access=ALL-UNNAMED")
 }
 
 
 tasks.test {
     useJUnitPlatform()
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     finalizedBy(tasks.jacocoTestReport) // coverage report after every test run
 }
 
