@@ -71,7 +71,7 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 * [#38](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/38) The user ID shall persist through reloads.
 * [#39](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/39) All requests to create, endorse, edit, or delete an event shall require passing the user’s ID.
 * [#40](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/40) An event shall be ‘deleted’ (retained in database with marked-as-deleted flag set to true) when there are more requests for deletion than endorsements.
-* [#41](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/41) An event shall be marked as ‘endorsed’ when it has 3 or more endorsements than marks for deletion AND the ratio of endorsements / (marks for deletion + endorsements) is 80% or greater.
+* [#41](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/41) An event shall be marked as ‘endorsed’ when it has 3 or more endorsements than marks for deletion AND the ratio of (endorsements - marks for deletion) / (marks for deletion + endorsements) is 80% or greater.
 
 ### Event Specification
 * [#42](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/42) All events shall either be of type deadline, exam, or study session.
