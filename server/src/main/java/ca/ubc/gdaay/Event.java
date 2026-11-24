@@ -1,8 +1,10 @@
 package ca.ubc.gdaay;
 
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 /**
  * An immutable snapshot of one calendar event, as read from the database.
  * The database is the source of truth; an {@code Event} is only a representation
@@ -16,12 +18,10 @@ import java.util.Objects;
  * @param course    the non-null course this event belongs to
  * @param name      the non-null name of this event, 1 to 35 characters
  * @param typeField the non-null, immutable type-specific data for this event
- * @param score     the sum of the values of all current votes on this event
- * @param confirmed whether the event is confirmed by the community
  * @param deleted   whether the event is deleted by the community
  */
 public record Event(EventID eid, UserID creator, Course course, String name,
-                    TypeField typeField, Map<UserID,Vote> votes, int score, boolean confirmed, boolean deleted) {
+                    TypeField typeField, Map<UserID,Vote> votes, boolean deleted) {
     /*
      * Rep invariant:
      *   eid, creator, course, name, typeField != null
@@ -36,12 +36,15 @@ public record Event(EventID eid, UserID creator, Course course, String name,
      *           r.score, confirmed iff r.confirmed and deleted iff r.deleted.
      */
     public static final int MAX_NAME_LENGTH = 35;
-    // TODO: placeholder caps
     /** The most characters allowed in a location. */
     public static final int MAX_LOCATION_LENGTH = 100;
     /** The most characters allowed in a link. */
     public static final int MAX_LINK_LENGTH = 2048;
-
+    /** The number more endorsements an event needs to have than deletion votes */
+    public static final int CONFIRMED_THRESHOLD = 3;
+    /** The ratio of endorsements to total votes needed for an endorsement */
+    public static final double CONFIRMED_RATIO = 0.80;
+    
     /**
      * @throws NullPointerException if eid, creator, course, name, or typeField are null
      * @throws IllegalArgumentException if name is empty or longer than {@value MAX_NAME_LENGTH} 
@@ -59,9 +62,6 @@ public record Event(EventID eid, UserID creator, Course course, String name,
         if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
             throw new IllegalArgumentException(
                     "name must be 1 to " + MAX_NAME_LENGTH + " characters");
-        }
-        if (confirmed && deleted) {
-            throw new IllegalArgumentException("an event cannot be both confirmed and deleted");
         }
         if(typeField instanceof TypeField.InPersonStudySession) {
             if(((TypeField.InPersonStudySession) typeField).location().length() > MAX_LOCATION_LENGTH) {
@@ -83,6 +83,7 @@ public record Event(EventID eid, UserID creator, Course course, String name,
                 }
             }
         }
+        votes = Map.copyOf(votes);
     }
 
     /**
@@ -96,7 +97,15 @@ public record Event(EventID eid, UserID creator, Course course, String name,
             case TypeField.StudySession s -> s.startAt();
         };
     }
+    public int score() {
+        return votes.values().stream().mapToInt(Vote::getValue).sum();
+    }
 
+    /** @return true iff this event is not deleted, its score is at or above {@value CONFIRMED_THRESHOLD} 
+     *          and the ratio of endorsements to total votes is above {@value CONFIRMED_RATIO}*/
+    public boolean confirmed() {
+        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) score())/votes.size() >= CONFIRMED_RATIO ;
+    }
     /**
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
@@ -120,9 +129,10 @@ public record Event(EventID eid, UserID creator, Course course, String name,
 
     /**
      * Checks whether this event and {@code other} describe the same proposed event: they
-     * have the same course, the same name, and equal type-specific data. The id, creator,
-     * votes, score, confirmed and deleted state are not compared, so a resubmission of an
-     * existing event is a duplicate of it even though it has a different id or votes.
+     * have the same course, the same name (as according to {@link nameEquals}), and equal 
+     * type-specific data. The id, creator, votes, score, confirmed and deleted state are 
+     * not compared, so a resubmission of an existing event is a duplicate of it even 
+     * though it has a different id or votes.
      *
      * @param other the event to compare with
      * @return true iff {@code other} has the same course, name and typeField as this event
@@ -131,8 +141,38 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     public boolean isDuplicateOf(Event other) {
         Objects.requireNonNull(other, "other");
         return course == other.course
-                && name.equals(other.name)
+                && nameEquals(this.name(),other.name())
                 && typeField.equals(other.typeField);
+    }
+    /**
+     * Checks whether two names are the same once cleaned (see {@link #clean}), so names
+     * that differ only in case, spaces or punctuation are treated as equal.
+     *
+     * @param name1 a name
+     * @param name2 another name
+     * @return true iff clean(name1) equals clean(name2)
+     * @throws NullPointerException if name1 or name2 is null
+     */
+    public static boolean nameEquals(String name1, String name2) {
+        String cleanedName1 = clean(name1);
+        String cleanedName2 = clean(name2);
+        return cleanedName1.equals(cleanedName2);
+    }
+
+    /** Matches every character that is not a letter or a digit (in any language). */
+    private static final Pattern NON_ALPHANUMERIC = Pattern.compile("[^\\p{L}\\p{N}]");
+
+    /**
+     * Reduces {@code s} to its letters and digits, in lowercase. For example,
+     * {@code "MP-1: Review!"} becomes {@code "mp1review"}.
+     *
+     * @param s the string to clean
+     * @return {@code s} with every character that is not a letter or digit removed,
+     *         converted to lowercase
+     * @throws NullPointerException if s is null
+     */
+    static String clean(String s) {
+        return NON_ALPHANUMERIC.matcher(s).replaceAll("").toLowerCase(Locale.ROOT);
     }
 
     /** @return true iff this event has a link whose host is not on the trusted list */

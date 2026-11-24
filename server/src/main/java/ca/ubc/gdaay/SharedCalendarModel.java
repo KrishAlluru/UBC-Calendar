@@ -46,19 +46,19 @@ class SharedCalendarModel {
     /**
      * Stores a new event created by {@code uid}, with {@code uid} automatically
      * endorsing it. If a non-deleted event with the same course, name and
-     * type-specific details already exists (see {@link Event#isDuplicateOf}), no new
-     * event is stored; instead {@code uid}'s vote on the existing event becomes
+     * type-specific details already exists (see {@link Event#isDuplicateOf}), no
+     * new event is stored; instead {@code uid}'s vote on the existing event becomes
      * {@link Vote#UPVOTE}, replacing any earlier vote. The duplicate check and the
-     * insert happen in one transaction, so two identical concurrent calls store only
-     * one event.
+     * insert happen in one transaction, so two identical concurrent calls store
+     * only one event.
      *
      * @param uid        the user creating the event
      * @param course     the event's course
      * @param name       the event's name, 1 to 35 characters
      * @param typeFields the event's type-specific details
      * @return the stored event, with its new unique id and the creator's
-     *         endorsement; or, if the submission was a duplicate, the existing event
-     *         as it is after {@code uid}'s endorsement
+     *         endorsement; or, if the submission was a duplicate, the existing
+     *         event as it is after {@code uid}'s endorsement
      * @throws IllegalArgumentException if name is empty or longer than 35
      *                                  characters;
      *                                  nothing is stored in that case
@@ -120,9 +120,9 @@ class SharedCalendarModel {
             }
         }
         // Building the Event checks the name, location, and link.
-        HashMap<UserID,Vote> voteMap = new HashMap<>();
+        HashMap<UserID, Vote> voteMap = new HashMap<>();
         voteMap.put(uid, Vote.UPVOTE);
-        Event event = new Event(new EventID(id), uid, course, name, typeFields, voteMap, 1, false, false);
+        Event event = new Event(new EventID(id), uid, course, name, typeFields, voteMap, false);
 
         // Auto-endorse
         try (PreparedStatement endorse = connection.prepareStatement("""
@@ -138,34 +138,40 @@ class SharedCalendarModel {
 
     /**
      * Looks for a non-deleted event with the given course, name and type-specific
-     * columns, using the caller's connection so it is part of the caller's transaction.
-     * This matches exactly the events for which {@link Event#isDuplicateOf} is true,
-     * because {@code row} holds every field of the TypeField.
+     * columns, using the caller's connection so it is part of the caller's
+     * transaction.
+     * This matches exactly the events for which {@link Event#isDuplicateOf} is
+     * true, because {@code row} holds every field of the TypeField.
      *
      * @return the id of a matching event, or null if there is none
      */
     private static EventID findDuplicate(Connection connection, Course course, String name, Row row)
             throws SQLException {
-        // "IS" instead of "=" so that NULL matches NULL (end_at, location, link are optional).
+        // "IS" instead of "=" so that NULL matches NULL (end_at, location, link are
+        // optional).
         try (PreparedStatement query = connection.prepareStatement("""
-                SELECT id FROM events
-                WHERE deleted = 0 AND course = ? AND name = ? AND type = ? AND start_at = ?
-                  AND end_at IS ? AND location IS ? AND link IS ?
-                LIMIT 1""")) {
+                SELECT id, name FROM events
+                WHERE deleted = 0 AND course = ? AND type = ? AND start_at = ?
+                  AND end_at IS ? AND location IS ? AND link IS ?""")) {
             query.setString(1, course.name());
-            query.setString(2, name);
-            query.setString(3, row.type());
-            query.setLong(4, row.start().getEpochSecond());
+            query.setString(2, row.type());
+            query.setLong(3, row.start().getEpochSecond());
             if (row.end() == null) {
-                query.setNull(5, Types.INTEGER);
+                query.setNull(4, Types.INTEGER);
             } else {
-                query.setLong(5, row.end().getEpochSecond());
+                query.setLong(4, row.end().getEpochSecond());
             }
-            query.setString(6, row.location());
-            query.setString(7, row.link());
+            query.setString(5, row.location());
+            query.setString(6, row.link());
+            // Every matching event's id -> name; the name is compared in Java below.
             try (ResultSet result = query.executeQuery()) {
-                return result.next() ? new EventID(result.getInt("id")) : null;
+                while (result.next()) {
+                    if (Event.nameEquals(result.getString("name"), name)) {
+                        return new EventID(result.getInt("id"));
+                    }
+                }
             }
+            return null;
         }
     }
 
@@ -296,8 +302,9 @@ class SharedCalendarModel {
      *
      * @param uid the user asking to delete the event
      * @param eid the event to delete
-     * @return the event that was deleted, as it was just before deletion, or null
-     *         if no event has that id or it was already deleted
+     * @return the event that was deleted, as it was just before deletion (but now
+     *         with a deletion flag), or null if no event has that id or it was
+     *         already deleted
      * @throws NullPointerException if uid or eid is null
      * @throws SQLException         if the database cannot be written
      */
@@ -370,10 +377,8 @@ class SharedCalendarModel {
         Row rowFields = new Row(row.getString("type"), start, end,
                 row.getString("location"), row.getString("link"));
         boolean deleted = row.getBoolean("deleted");
-        boolean confirmed = row.getBoolean("confirmed");
 
         HashMap<UserID, Vote> votes = new HashMap<>();
-        int score = 0;
         try (PreparedStatement query = connection.prepareStatement(
                 "SELECT user_id, value FROM votes WHERE event_id = ?")) {
             query.setInt(1, eid.eid());
@@ -386,15 +391,12 @@ class SharedCalendarModel {
                         default -> throw new SQLException("invalid vote value in database: " + value);
                     };
                     votes.put(new UserID(voteRows.getInt("user_id")), vote);
-                    score += value;
                 }
             }
         }
-
         return new Event(eid, creator, course, name, rowFields.toTypeField(),
-                votes, score, confirmed, deleted);
+                votes, deleted);
     }
-
 
     /**
      * The data of one events row that hold type-specific data. Converts in both
