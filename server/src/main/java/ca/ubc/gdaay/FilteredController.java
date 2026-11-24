@@ -23,10 +23,12 @@ class FilteredController {
      * {@link EventQuery#includesType}. In particular, if {@code query.courses()} or
      * {@code query.eventTypes()} is empty, the result is empty.
      *
-     * <p>TODO: say whether events that are neither deleted nor confirmed are included.
+     * <p>If {@code query.confirmedOnly()} is true, only confirmed events
+     * ({@link Event#confirmed()}) are included; otherwise events are included whether or
+     * not they are confirmed (see {@link EventQuery#includesConfirmation}).
      *
-     * <p>TODO (requirement #15): say whether events the user marked as completed are
-     *  filtered here or on the client.
+     * <p>Events the user marked as completed are not filtered here; the client filters
+     * them (requirement #15).
      *
      * <p>Both date bounds are rounded down to a whole second before comparing, because
      * the database stores times in whole seconds. For example, an {@code afterDate} of
@@ -58,6 +60,9 @@ class FilteredController {
         }
         List<Event> filteredEvents = model.returnFilteredEvents((Course[]) query.courses().toArray(Course[]::new), 
             query.beforeDate(), query.afterDate());
+        if(query.confirmedOnly()) {
+            return List.copyOf(filteredEvents.stream().filter((e) -> e.confirmed()).filter((e) -> query.includesType(e.typeField())).collect(Collectors.toList()));
+        }
         return List.copyOf(filteredEvents.stream().filter((e) -> query.includesType(e.typeField())).collect(Collectors.toList()));
     }
 }

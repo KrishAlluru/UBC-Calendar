@@ -293,4 +293,51 @@ class EventQueryTest {
         assertThrows(IllegalArgumentException.class,
                 () -> BASE.withBefore(T0.minusSeconds(1)));
     }
+
+    // ------------------------------------------------------------ confirmedOnly
+
+    @Test
+    void confirmedOnlyDefaultsToFalse() {
+        assertFalse(EventQuery.all().confirmedOnly());
+        assertFalse(new EventQuery(null, null, null, null).confirmedOnly());
+        assertFalse(EventQuery.forCourses(Course.CPEN221).confirmedOnly());
+        assertFalse(EventQuery.between(T0, T1).confirmedOnly());
+    }
+
+    @Test
+    void canonicalConstructorKeepsConfirmedOnly() {
+        assertTrue(new EventQuery(null, null, null, null, true).confirmedOnly());
+        assertFalse(new EventQuery(null, null, null, null, false).confirmedOnly());
+    }
+
+    @Test
+    void withConfirmedOnlyReplacesOnlyThatSetting() {
+        EventQuery q = BASE.withConfirmedOnly(true);
+        assertEquals(new EventQuery(List.of(Course.CPEN221), List.of(TypeField.Exam.class), T0, T1, true), q);
+        assertFalse(BASE.confirmedOnly());   // original unchanged
+        assertFalse(q.withConfirmedOnly(false).confirmedOnly());
+    }
+
+    @Test
+    void otherWithMethodsKeepConfirmedOnly() {
+        EventQuery q = BASE.withConfirmedOnly(true);
+        assertTrue(q.withCourses(Course.MATH253).confirmedOnly());
+        assertTrue(q.withEventTypes(TypeField.Deadline.class).confirmedOnly());
+        assertTrue(q.withAfter(null).confirmedOnly());
+        assertTrue(q.withBefore(null).confirmedOnly());
+    }
+
+    @Test
+    void includesConfirmationWhenNotConfirmedOnly() {
+        EventQuery q = EventQuery.all();
+        assertTrue(q.includesConfirmation(true));
+        assertTrue(q.includesConfirmation(false));
+    }
+
+    @Test
+    void includesConfirmationWhenConfirmedOnly() {
+        EventQuery q = EventQuery.all().withConfirmedOnly(true);
+        assertTrue(q.includesConfirmation(true));
+        assertFalse(q.includesConfirmation(false));
+    }
 }

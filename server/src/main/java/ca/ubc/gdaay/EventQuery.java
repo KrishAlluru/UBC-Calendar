@@ -4,8 +4,9 @@ import java.util.List;
 
 /**
  * An immutable description of which events to fetch: those that belong to one of a set of
- * courses, are of one of a set of event types, and whose time ({@link Event#time()}) falls
- * within a date range. Used by FilteredController to answer {@code GET /api/events}.
+ * courses, are of one of a set of event types, whose time ({@link Event#time()}) falls
+ * within a date range, and, if asked for, are confirmed. Used by FilteredController to
+ * answer {@code GET /api/events}.
  *
  * <p>An event {@code e} matches this query iff all of these hold:
  * <ul>
@@ -13,7 +14,10 @@ import java.util.List;
  *   <li>{@code e.typeField()} is an instance of at least one class in {@code eventTypes}
  *       (see {@link #includesType});</li>
  *   <li>{@code afterDate <= e.time() < beforeDate}: the lower bound is inclusive and the
- *       upper bound is exclusive.</li>
+ *       upper bound is exclusive;</li>
+ *   <li>if {@code confirmedOnly} is true, {@code e.confirmed()} is true (see
+ *       {@link #includesConfirmation}). If it is false, confirmed and unconfirmed events
+ *       both match.</li>
  * </ul>
  *
  * <p>Event types are given as {@link TypeField} classes. A concrete record class matches
@@ -21,7 +25,8 @@ import java.util.List;
  * every kind that implements it, so {@code TypeField.StudySession.class} matches both
  * online and in-person study sessions.
  *
- * <p>Any component may be given as {@code null} to mean "no restriction":
+ * <p>Any component except {@code confirmedOnly} may be given as {@code null} to mean "no
+ * restriction":
  * <ul>
  *   <li>a null {@code courses} means every {@link Course};</li>
  *   <li>a null {@code eventTypes} means every event type ({@link #ALL_EVENT_TYPES});</li>
@@ -38,9 +43,11 @@ import java.util.List;
  *                   construction
  * @param afterDate  the inclusive lower bound on event time; never null after construction
  * @param beforeDate the exclusive upper bound on event time; never null after construction
+ * @param confirmedOnly true to match only confirmed events, false to match events whether
+ *                   or not they are confirmed
  */
 public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> eventTypes,
-                         Instant afterDate, Instant beforeDate) {
+                         Instant afterDate, Instant beforeDate, boolean confirmedOnly) {
     /*
      * Rep invariant:
      *   courses, eventTypes, afterDate, beforeDate != null
@@ -49,13 +56,14 @@ public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> 
      *
      * Abstraction function:
      *   AF(r) = the set of events e with e.course() in r.courses,
-     *           c.isInstance(e.typeField()) for some c in r.eventTypes, and
-     *           r.afterDate <= e.time() < r.beforeDate
+     *           c.isInstance(e.typeField()) for some c in r.eventTypes,
+     *           r.afterDate <= e.time() < r.beforeDate, and
+     *           e.confirmed() if r.confirmedOnly
      *
      * Safety from rep exposure:
      *   courses and eventTypes are unmodifiable copies (List.copyOf) of the caller's
      *   lists, so neither the caller nor anyone reading them can change them. Instant,
-     *   Course and Class are immutable.
+     *   Course and Class are immutable, and confirmedOnly is a primitive.
      */
 
     /** Every event type: deadlines, exams, and both kinds of study session. */
@@ -72,6 +80,7 @@ public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> 
      * @param eventTypes the event types to include, or null for every event type
      * @param afterDate  the inclusive lower bound on event time, or null for none
      * @param beforeDate the exclusive upper bound on event time, or null for none
+     * @param confirmedOnly true to match only confirmed events
      * @throws NullPointerException     if courses or eventTypes is non-null and contains a
      *                                  null element
      * @throws IllegalArgumentException if beforeDate is before afterDate (after nulls are
@@ -86,6 +95,35 @@ public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> 
         if (beforeDate.isBefore(afterDate)) {
             throw new IllegalArgumentException("beforeDate must not be before afterDate");
         }
+    }
+
+    /**
+     * Creates a query that matches events whether or not they are confirmed; the same as
+     * {@code new EventQuery(courses, eventTypes, afterDate, beforeDate, false)}.
+     *
+     * @param courses    the courses to include, or null for every course
+     * @param eventTypes the event types to include, or null for every event type
+     * @param afterDate  the inclusive lower bound on event time, or null for none
+     * @param beforeDate the exclusive upper bound on event time, or null for none
+     * @throws NullPointerException     if courses or eventTypes is non-null and contains a
+     *                                  null element
+     * @throws IllegalArgumentException if beforeDate is before afterDate (after nulls are
+     *                                  replaced)
+     */
+    public EventQuery(List<Course> courses, List<Class<? extends TypeField>> eventTypes,
+                      Instant afterDate, Instant beforeDate) {
+        this(courses, eventTypes, afterDate, beforeDate, false);
+    }
+
+    /**
+     * Checks whether an event with the given confirmation state is included by this
+     * query's {@code confirmedOnly} setting.
+     *
+     * @param confirmed whether the event is confirmed ({@link Event#confirmed()})
+     * @return true iff {@code confirmedOnly} is false or {@code confirmed} is true
+     */
+    public boolean includesConfirmation(boolean confirmed) {
+        return !confirmedOnly || confirmed;
     }
 
     /**
@@ -108,7 +146,8 @@ public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> 
     }
 
     /**
-     * @return a query matching every event: all courses, all event types, no date bounds
+     * @return a query matching every event: all courses, all event types, no date bounds,
+     *         confirmed or not
      */
     public static EventQuery all() {
         return new EventQuery(null, null, null, null);
@@ -169,43 +208,57 @@ public record EventQuery(List<Course> courses, List<Class<? extends TypeField>> 
     /**
      * @param courses the courses to include instead of this query's; passing none gives a
      *                query that matches no events
-     * @return a query with the given courses and this query's event types and date bounds;
+     * @return a query with the given courses and this query's event types, date bounds and
+     *         confirmedOnly setting;
      *         this query is unchanged
      * @throws NullPointerException if courses is null or contains a null element
      */
     public EventQuery withCourses(Course... courses) {
-        return new EventQuery(List.of(courses), eventTypes, afterDate, beforeDate);
+        return new EventQuery(List.of(courses), eventTypes, afterDate, beforeDate, confirmedOnly);
     }
 
     /**
      * @param eventTypes the event types to include instead of this query's, as TypeField
      *                   classes; passing none gives a query that matches no events
-     * @return a query with the given event types and this query's courses and date bounds;
+     * @return a query with the given event types and this query's courses, date bounds and
+     *         confirmedOnly setting;
      *         this query is unchanged
      * @throws NullPointerException if eventTypes is null or contains a null element
      */
     @SafeVarargs
     public final EventQuery withEventTypes(Class<? extends TypeField>... eventTypes) {
-        return new EventQuery(courses, List.of(eventTypes), afterDate, beforeDate);
+        return new EventQuery(courses, List.of(eventTypes), afterDate, beforeDate, confirmedOnly);
     }
 
     /**
      * @param afterDate the new inclusive lower bound on event time, or null for none
-     * @return a query with this query's courses, event types and upper bound and the given
+     * @return a query with this query's courses, event types, upper bound and
+     *         confirmedOnly setting and the given
      *         lower bound; this query is unchanged
      * @throws IllegalArgumentException if this query's beforeDate is before afterDate
      */
     public EventQuery withAfter(Instant afterDate) {
-        return new EventQuery(courses, eventTypes, afterDate, beforeDate);
+        return new EventQuery(courses, eventTypes, afterDate, beforeDate, confirmedOnly);
     }
 
     /**
      * @param beforeDate the new exclusive upper bound on event time, or null for none
-     * @return a query with this query's courses, event types and lower bound and the given
+     * @return a query with this query's courses, event types, lower bound and
+     *         confirmedOnly setting and the given
      *         upper bound; this query is unchanged
      * @throws IllegalArgumentException if beforeDate is before this query's afterDate
      */
     public EventQuery withBefore(Instant beforeDate) {
-        return new EventQuery(courses, eventTypes, afterDate, beforeDate);
+        return new EventQuery(courses, eventTypes, afterDate, beforeDate, confirmedOnly);
+    }
+
+    /**
+     * @param confirmedOnly true to match only confirmed events, false to match events
+     *                      whether or not they are confirmed
+     * @return a query with the given setting and this query's courses, event types and
+     *         date bounds; this query is unchanged
+     */
+    public EventQuery withConfirmedOnly(boolean confirmedOnly) {
+        return new EventQuery(courses, eventTypes, afterDate, beforeDate, confirmedOnly);
     }
 }
