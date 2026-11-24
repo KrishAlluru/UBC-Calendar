@@ -1,5 +1,4 @@
 <script setup>
-
 /**
  * AddView: form for proposing a new event.
  *

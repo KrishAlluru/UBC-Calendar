@@ -1,4 +1,21 @@
 <script setup>
+/**
+ * DayView: shows all events for one day.
+ *
+ * Props:
+ *   date: string     the day to show, as 'YYYY-MM-DD' in the user's local time
+ *   events: Event[]  events on that day that already pass the user's filters
+ *                    (the parent does the filtering)
+ *
+ * Emits:
+ *   close()            the user dismissed the view
+ *   open-link(event)   the whole event, so the parent can check the link
+ *                      against the verified domains (#36)
+ *   mark-done(id)      event.id
+ *   endorse(id)        event.id
+ *   mark-delete(id)    event.id
+ */
+
 import { computed } from 'vue';
 import EventView from './EventView.vue';
 
