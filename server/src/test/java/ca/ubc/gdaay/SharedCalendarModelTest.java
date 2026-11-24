@@ -1,15 +1,6 @@
 package ca.ubc.gdaay;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.net.URI;
-import java.net.URL;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -20,6 +11,14 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,8 +69,8 @@ class SharedCalendarModelTest {
 
     // ---------- helpers ----------
 
-    private static URL url(String text) throws Exception {
-        return URI.create(text).toURL();
+    private static URI url(String text) {
+        return URI.create(text);
     }
 
     /** Adds a deadline with no link. */
@@ -106,7 +105,6 @@ class SharedCalendarModelTest {
             assertEquals(Course.MATH253, read.course());
             assertEquals(ALICE, read.creator());
             assertFalse(read.deleted());
-            // Compared as text because URL.equals() looks the host up on the network.
             assertEquals(details.toString(), read.typeField().toString());
         }
     }

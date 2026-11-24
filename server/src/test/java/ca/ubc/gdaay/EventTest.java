@@ -8,10 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,12 +27,8 @@ class EventTest {
     static final Instant T0 = Instant.parse("2026-12-01T10:00:00Z");
     static final Instant T1 = Instant.parse("2026-12-01T12:00:00Z");
 
-    static URL url(String s) {
-        try {
-            return new URI(s).toURL();
-        } catch (URISyntaxException | MalformedURLException e) {
-            throw new IllegalArgumentException(e);
-        }
+    static URI url(String s) {
+        return URI.create(s);
     }
 
     static final TypeField DEADLINE = new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1"));
@@ -237,6 +230,44 @@ class EventTest {
     void deadlineValidation() {
         assertThrows(NullPointerException.class, () -> new TypeField.Deadline(null, null));
         assertNull(new TypeField.Deadline(T0, null).link());
+    }
+
+    static Stream<String> invalidLinks() {
+        return Stream.of(
+                "",                          // empty
+                "canvas.ubc.ca/mp1",         // relative: no scheme
+                "/courses/221",              // relative path
+                "javascript:alert(1)",       // runs code when clicked
+                "file:///etc/passwd",        // local file
+                "ftp://files.ubc.ca/a.pdf",  // not http(s)
+                "mailto:prof@ubc.ca",        // not a web page
+                "https:///no-host");         // http(s) but no host
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidLinks")
+    void invalidLinksAreRejected(String link) {
+        assertThrows(IllegalArgumentException.class, () -> new TypeField.Deadline(T0, url(link)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TypeField.OnlineStudySession(T0, null, url(link)));
+    }
+
+    @Test
+    void httpAndHttpsLinksAreAccepted() {
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("http://canvas.ubc.ca/mp1")));
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")));
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("HTTPS://CANVAS.UBC.CA/MP1")));
+        assertDoesNotThrow(() -> new TypeField.OnlineStudySession(T0, null,
+                url("https://ubc.zoom.us/j/123?pwd=abc#start")));
+    }
+
+    @Test
+    void linksCompareAsTextWithoutLookingUpHosts() {
+        // URI.equals compares text; URL.equals would resolve the hosts over the network.
+        assertEquals(new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")),
+                new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")));
+        assertNotEquals(new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")),
+                new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp2")));
     }
 
     @Test
