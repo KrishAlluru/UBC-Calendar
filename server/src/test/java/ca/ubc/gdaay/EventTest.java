@@ -125,6 +125,36 @@ class EventTest {
     }
 
     @Test
+    void exactlyEightyPercentUpvotesIsConfirmed() {
+        // 4 of 5 voters upvote: exactly 80%, and the score (3) meets the threshold.
+        // (Exactly 80% always means 4k up and k down, so the score is 3k: it can never be
+        // below the threshold. scoreBelowThresholdIsNotConfirmed covers that case.)
+        assertTrue(withVotes(4, 1, false).confirmed());
+        // 8 of 10 and 12 of 15 are also exactly 80%, with higher scores.
+        assertTrue(withVotes(8, 2, false).confirmed());
+        assertTrue(withVotes(12, 3, false).confirmed());
+    }
+
+    @Test
+    void justUnderEightyPercentUpvotesIsNotConfirmed() {
+        // 7 of 9 voters is about 77.8%, even though the score (5) is above the threshold.
+        assertFalse(withVotes(7, 2, false).confirmed());
+        // 11 of 14 is about 78.6%.
+        assertFalse(withVotes(11, 3, false).confirmed());
+    }
+
+    @Test
+    void justOverEightyPercentUpvotesIsConfirmed() {
+        // 9 of 11 voters is about 81.8%.
+        assertTrue(withVotes(9, 2, false).confirmed());
+    }
+
+    @Test
+    void eightyPercentButDeletedIsNotConfirmed() {
+        assertFalse(withVotes(4, 1, true).confirmed());
+    }
+
+    @Test
     void deletedEventIsNeverConfirmed() {
         Event e = withVotes(Event.CONFIRMED_THRESHOLD + 5, 0, true);
         assertTrue(e.deleted());

@@ -102,17 +102,23 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     }
 
     /** @return true iff this event is not deleted, its score is at or above {@value CONFIRMED_THRESHOLD} 
-     *          and the ratio of endorsements to total votes is above {@value CONFIRMED_RATIO}*/
+     *          and the ratio of endorsements to total votes is at or above {@value CONFIRMED_RATIO}*/
     public boolean confirmed() {
-        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) score())/votes.size() >= CONFIRMED_RATIO ;
+        double endorsements = 0;
+        for(Vote vote : votes.values()){
+            if(vote.equals(Vote.UPVOTE)) {
+                endorsements++;
+            }
+        }
+        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) endorsements/votes.size() >= CONFIRMED_RATIO);
     }
     /**
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
      * details or votes changed in between.
-     *
      * @param o the object to compare with
      * @return true iff {@code o} is an Event with the same eid
+     * 
      */
     @Override
     public boolean equals(Object o) {
