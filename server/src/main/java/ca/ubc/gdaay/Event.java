@@ -116,8 +116,9 @@ public record Event(EventID eid, UserID creator, Course course, String name,
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
      * details or votes changed in between.
-     *`
+     * @param o the object to compare with
      * @return true iff {@code o} is an Event with the same eid
+     * 
      */
     @Override
     public boolean equals(Object o) {
