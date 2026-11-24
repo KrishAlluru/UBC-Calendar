@@ -19,7 +19,7 @@
  *     and a link for deadline and online studySession
  */
 
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 
 const props = defineProps({
   // The parent supplies the valid course choices.
@@ -41,63 +41,100 @@ const draft = reactive({
   locationOrLink: ''        
 })
 
+// A location/link typed for one type or format doesn't apply to another.
+watch(() => [draft.type, draft.studyFormat], () => {
+  draft.locationOrLink = ''
+})
+
 // Requires: draft is filled in by the form.
 // Effects: alerts and returns if any rule fails (#21, #23, #47, #48);
 //          otherwise emits 'submit' with the trimmed values.
 function submit() {
   //check rules for length. (name < 35 chars), (locationOrLink < 35 chars (for type exam))
-  // , (locationOrLink < 100 chars (for type deadline))
+  // , (locationOrLink < 2048 chars (for type deadline))
 
   const name = draft.name.trim()
   const locationOrLink = draft.locationOrLink.trim()
 
-  if(!name){
+  if (!name) {
     alert('Name is required')
     return
   }
-  if (name.length > 35){
+  if (name.length > 35) {
     alert('Name must be 35 characters or less')
     return
   }
-  //optional end-time check
-  if ((draft.type === 'exam' || draft.type === 'studySession') && draft.endLocal){
-    if (Date.parse(draft.endLocal) <= Date.parse(draft.whenLocal)){
+
+  if ((draft.type === 'exam' || draft.type === 'studySession') && draft.endLocal) {
+    if (Date.parse(draft.endLocal) <= Date.parse(draft.whenLocal)) {
       alert('End time must be after start time')
       return
     }
   }
-  if (locationOrLink && draft.type === 'exam' && locationOrLink.length > 35){
+
+  // Exam location (optional)
+  if (draft.type === 'exam' && locationOrLink.length > 35) {
     alert('Location must be 35 characters or less')
     return
   }
-  if (locationOrLink && draft.type === 'deadline' && locationOrLink.length > 2048){
-    alert('Link must be 2048 characters or less')
-    return
+
+  // Deadline link (optional)
+  if (draft.type === 'deadline' && locationOrLink) {
+    if (locationOrLink.length > 2048) {
+      alert('Link must be 2048 characters or less')
+      return
+    }
+    if (!isValidUrl(locationOrLink)) {
+      alert('Link must be a valid http:// or https:// URL')
+      return
+    }
   }
 
   if (draft.type === 'studySession') {
-    if (draft.studyFormat === 'physical') {
-      if (!locationOrLink) {
-        alert('Location is required for a physical study session')
-        return
-      }
-      if (locationOrLink.length > 35) {
-        alert('Location must be 35 characters or less')
-        return
-      }
-    } else if (draft.studyFormat === 'online') {
-      if (!locationOrLink) {
-        alert('Link is required for an online study session')
-        return
-      }
+    if (!locationOrLink) {
+      alert(draft.studyFormat === 'physical'
+        ? 'Location is required for a physical study session'
+        : 'Link is required for an online study session')
+      return
+    }
+    if (draft.studyFormat === 'physical' && locationOrLink.length > 35) {
+      alert('Location must be 35 characters or less')
+      return
+    }
+    if (draft.studyFormat === 'online') {
       if (locationOrLink.length > 2048) {
         alert('Link must be 2048 characters or less')
         return
       }
+      if (!isValidUrl(locationOrLink)) {
+        alert('Link must be a valid http:// or https:// URL')
+        return
+      }
     }
   }
-  //emits event data to ContributeController
-  emit('submit', { ...draft, name, locationOrLink })
+
+  // Only send fields that apply to this type
+  const payload = {
+    name,
+    course: draft.course,
+    type: draft.type,
+    whenLocal: draft.whenLocal
+  }
+  if (draft.type !== 'deadline' && draft.endLocal) payload.endLocal = draft.endLocal
+  if (draft.type === 'studySession') payload.studyFormat = draft.studyFormat
+  if (locationOrLink) payload.locationOrLink = locationOrLink
+
+  emit('submit', payload)
+}
+
+//checks for valid urls in online study sessions and deadlines
+function isValidUrl(s) {
+  try {
+    const u = new URL(s)
+    return u.protocol === 'http:' || u.protocol === 'https:'
+  } catch {
+    return false
+  }
 }
 
 function cancel() {
@@ -174,3 +211,10 @@ function cancel() {
     </form>
   </section>
 </template>
+
+//40px requirement
+<style scoped>
+input, select, button {
+  min-height: 40px;
+}
+</style>
