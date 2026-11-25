@@ -370,7 +370,8 @@ class SharedCalendarModel {
      * @param eid  the event to vote on
      * @param vote the user's new vote
      * @return the event's score, confirmation and deletion state after the vote, with
-     *         {@code myVote} equal to {@code vote}
+     *         {@code myVote} equal to {@code vote}, and {@code changed} true iff
+     *         {@code uid}'s vote is now different from before
      * @throws NoSuchElementException   if no event has ever had id {@code eid}; nothing is
      *                                  changed
      * @throws EventDeletedException    if the event has already been deleted; nothing is
@@ -418,6 +419,9 @@ class SharedCalendarModel {
             throw new IllegalArgumentException("study sessions can't be marked for deletion");
         }
 
+        Vote previous = event.votes().getOrDefault(uid, Vote.REMOVE); // REMOVE: no vote yet
+        boolean changed = previous != vote;
+
         Map<UserID, Vote> votes = new HashMap<>(event.votes());
         if (vote == Vote.REMOVE) {
             removeVote(connection, eid, uid);
@@ -434,7 +438,7 @@ class SharedCalendarModel {
 
         Event after = new Event(event.eid(), event.creator(), event.course(), event.name(),
                 event.typeField(), votes, deleted);
-        return new VoteRecord(after.score(), after.confirmed(), after.deleted(), vote);
+        return new VoteRecord(after.score(), after.confirmed(), after.deleted(), vote, changed);
     }
 
     /**
