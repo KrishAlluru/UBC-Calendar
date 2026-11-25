@@ -122,12 +122,13 @@ class ContributeController {
         validateWithinSession(java.util.Objects.requireNonNull(typeFields, "typeFields"));
         //Duplicated events are  checked in addEvent
         //Check rate limits
-        checkRateLimit(uid);           // adds `now`
+        Instant reserved = checkRateLimit(uid);  // the exact time recorded for this proposal
         try {
             return model.addEvent(uid, course, name, typeFields);
         } catch (SQLException | RuntimeException e) {
             synchronized (proposals) { 
-                proposals.get(uid).removeLast();
+                // Remove this proposal's own entry, not whichever entry happens to be newest.
+                proposals.get(uid).removeLastOccurrence(reserved);
             }
             throw e;
         }
@@ -170,15 +171,17 @@ class ContributeController {
      * <p>Modifies: {@code proposals}
      *
      * @param uid the user making a proposal
+     * @return the time recorded for this proposal, which the caller must pass to
+     *         removeLastOccurrence if the proposal then fails
      * @throws IllegalStateException if {@code uid} has made {@value #MAX_PROPOSALS} or more
      *                               proposals in the last {@value #RATE_WINDOW_MINUTES}
      *                               minutes; nothing is recorded in that case
      */
-    private void checkRateLimit(UserID uid) {
-        Instant now = clock.instant();
-        Instant windowStart = now.minus(Duration.ofMinutes(RATE_WINDOW_MINUTES));
-
+    private Instant checkRateLimit(UserID uid) {
         synchronized (proposals) {
+            Instant now = clock.instant();
+            Instant windowStart = now.minus(Duration.ofMinutes(RATE_WINDOW_MINUTES));
+
             Deque<Instant> times = proposals.computeIfAbsent(uid, u -> new ArrayDeque<>()); // get uid's deque, creating an empty one if missing
             // 1. while the oldest time is at or before windowStart, remove it
             while (!times.isEmpty() && !times.peek().isAfter(windowStart)) {
@@ -191,6 +194,7 @@ class ContributeController {
             }
             // 3. record this proposal: add now to the end
             times.add(now);
+            return now;
         }
     }
     /** Checks that an optional time is within the current session; null is allowed. */
