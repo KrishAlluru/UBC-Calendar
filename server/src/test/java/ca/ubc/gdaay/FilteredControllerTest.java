@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.UUID;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -41,8 +42,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class FilteredControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     private static final Instant T10 = Instant.parse("2026-12-01T10:00:00Z");
     private static final Instant T11 = Instant.parse("2026-12-01T11:00:00Z");

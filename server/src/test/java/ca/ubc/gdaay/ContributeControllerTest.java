@@ -1,5 +1,6 @@
 package ca.ubc.gdaay;
 
+import java.util.UUID;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -48,8 +49,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ContributeControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     /** Inside the current academic session. */
     private static final Instant NOV_20 = Instant.parse("2026-11-21T06:59:00Z");

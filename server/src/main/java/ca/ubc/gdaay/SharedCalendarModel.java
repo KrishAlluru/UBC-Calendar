@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 
@@ -109,7 +110,7 @@ class SharedCalendarModel {
             insert.setString(1, row.type());
             insert.setString(2, course.name());
             insert.setString(3, name);
-            insert.setInt(4, uid.uid());
+            insert.setString(4, uid.uid().toString());
             insert.setLong(5, row.start().getEpochSecond());
             if (row.end() == null) {
                 insert.setNull(6, Types.INTEGER);
@@ -132,7 +133,7 @@ class SharedCalendarModel {
         try (PreparedStatement endorse = connection.prepareStatement("""
                 INSERT INTO votes (event_id, user_id, value) VALUES (?, ?, ?)""")) {
             endorse.setInt(1, id);
-            endorse.setInt(2, uid.uid());
+            endorse.setString(2, uid.uid().toString());
             endorse.setInt(3, Vote.UPVOTE.getValue());
             endorse.executeUpdate();
         }
@@ -189,7 +190,7 @@ class SharedCalendarModel {
                 INSERT INTO votes (event_id, user_id, value) VALUES (?, ?, ?)
                 ON CONFLICT (event_id, user_id) DO UPDATE SET value = excluded.value""")) {
             upsert.setInt(1, eid.eid());
-            upsert.setInt(2, uid.uid());
+            upsert.setString(2, uid.uid().toString());
             upsert.setInt(3, vote.getValue());
             upsert.executeUpdate();
         }
@@ -379,7 +380,7 @@ class SharedCalendarModel {
      */
     private static Event readEvent(Connection connection, ResultSet row) throws SQLException {
         EventID eid = new EventID(row.getInt("id"));
-        UserID creator = new UserID(row.getInt("creator"));
+        UserID creator = new UserID(UUID.fromString(row.getString("creator")));
         Course course = Course.valueOf(row.getString("course"));
         String name = row.getString("name");
         Instant start = Instant.ofEpochSecond(row.getLong("start_at"));
@@ -401,7 +402,7 @@ class SharedCalendarModel {
                         case -1 -> Vote.DOWNVOTE;
                         default -> throw new SQLException("invalid vote value in database: " + value);
                     };
-                    votes.put(new UserID(voteRows.getInt("user_id")), vote);
+                    votes.put(new UserID(UUID.fromString(voteRows.getString("user_id"))), vote);
                 }
             }
         }

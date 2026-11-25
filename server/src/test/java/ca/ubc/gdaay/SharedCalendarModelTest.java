@@ -1,5 +1,6 @@
 package ca.ubc.gdaay;
 
+import java.util.UUID;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -48,8 +49,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SharedCalendarModelTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     // Times in UTC. Vancouver is UTC-7, so midnight Nov 1 there is 07:00 UTC.
     private static final Instant NOV_1 = Instant.parse("2026-11-01T07:00:00Z");
@@ -179,7 +180,7 @@ class SharedCalendarModelTest {
         Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
 
         assertEquals(original.eid(), addDeadline(BOB, "mp 3", Course.CPEN221, NOV_20).eid());
-        assertEquals(original.eid(), addDeadline(new UserID(3), "M.P.3", Course.CPEN221, NOV_20).eid());
+        assertEquals(original.eid(), addDeadline(new UserID(new UUID(0, 3)), "M.P.3", Course.CPEN221, NOV_20).eid());
         assertEquals(1, everything().size());
     }
 
@@ -380,7 +381,7 @@ class SharedCalendarModelTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<Event>> results = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            UserID user = new UserID(100 + i);
+            UserID user = new UserID(new UUID(0, 100 + i));
             results.add(pool.submit(() -> addDeadline(user, "MP3", Course.CPEN221, NOV_20)));
         }
         for (Future<Event> result : results) {

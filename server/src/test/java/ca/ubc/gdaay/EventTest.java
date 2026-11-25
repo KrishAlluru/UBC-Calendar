@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.UUID;
 import java.net.URI;
 import java.time.Instant;
 import java.util.HashMap;
@@ -23,7 +24,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class EventTest {
 
     static final EventID EID = new EventID(1);
-    static final UserID CREATOR = new UserID(100);
+    static final UserID CREATOR = new UserID(new UUID(0, 100));
     static final Instant T0 = Instant.parse("2026-12-01T10:00:00Z");
     static final Instant T1 = Instant.parse("2026-12-01T12:00:00Z");
 
@@ -41,10 +42,10 @@ class EventTest {
     static Map<UserID, Vote> votes(int ups, int downs) {
         Map<UserID, Vote> votes = new HashMap<>();
         for (int i = 1; i <= ups; i++) {
-            votes.put(new UserID(i), Vote.UPVOTE);
+            votes.put(new UserID(new UUID(0, i)), Vote.UPVOTE);
         }
         for (int i = ups + 1; i <= ups + downs; i++) {
-            votes.put(new UserID(i), Vote.DOWNVOTE);
+            votes.put(new UserID(new UUID(0, i)), Vote.DOWNVOTE);
         }
         return votes;
     }
@@ -73,10 +74,10 @@ class EventTest {
     void votesAreCopiedAndUnmodifiable() {
         Map<UserID, Vote> votes = votes(1, 0);
         Event e = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, votes, false);
-        votes.put(new UserID(99), Vote.DOWNVOTE);   // changing the caller's map...
+        votes.put(new UserID(new UUID(0, 99)), Vote.DOWNVOTE);   // changing the caller's map...
         assertEquals(1, e.votes().size());          // ...does not change the event
         assertThrows(UnsupportedOperationException.class,
-                () -> e.votes().put(new UserID(99), Vote.DOWNVOTE));
+                () -> e.votes().put(new UserID(new UUID(0, 99)), Vote.DOWNVOTE));
     }
 
     // ------------------------------------------------------------ score and confirmed
@@ -195,8 +196,8 @@ class EventTest {
     void equalityIsByEventId() {
         // Same id, different everything else: equal.
         Event a = make("MP1", DEADLINE);
-        Event b = new Event(EID, new UserID(7), Course.MATH253, "MP2", new TypeField.Deadline(T1, null),
-                Map.of(new UserID(7), Vote.UPVOTE), false);
+        Event b = new Event(EID, new UserID(new UUID(0, 7)), Course.MATH253, "MP2", new TypeField.Deadline(T1, null),
+                Map.of(new UserID(new UUID(0, 7)), Vote.UPVOTE), false);
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
         // Different id, same everything else: not equal.
@@ -207,8 +208,8 @@ class EventTest {
     @Test
     void isDuplicateOfIgnoresIdCreatorVotesAndState() {
         Event a = new Event(EID, CREATOR, Course.CPEN221, "MP1", DEADLINE, Map.of(), false);
-        Event b = new Event(new EventID(2), new UserID(7), Course.CPEN221, "MP1", DEADLINE,
-                Map.of(new UserID(7), Vote.UPVOTE), false);
+        Event b = new Event(new EventID(2), new UserID(new UUID(0, 7)), Course.CPEN221, "MP1", DEADLINE,
+                Map.of(new UserID(new UUID(0, 7)), Vote.UPVOTE), false);
         assertTrue(a.isDuplicateOf(b));
         assertTrue(b.isDuplicateOf(a));
         assertFalse(a.isDuplicateOf(
