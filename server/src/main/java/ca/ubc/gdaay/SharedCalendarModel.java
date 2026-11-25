@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import javax.sql.DataSource;
@@ -18,16 +19,33 @@ import javax.sql.DataSource;
 /**
  * The shared calendar, backed by a SQL database. Create one instance at startup
  * and pass it to every controller so they all share the same data.
- * Thread safety: each method gets its own connection from the DataSource, so
- * the DataSource should be a connection pool (or otherwise safe to use from
- * many threads).
+ *
+ * <p>Thread safety: safe to use from many threads at once. Each method gets its own
+ * connection from the DataSource, which opens a new connection on every call. Every
+ * method that writes does all of its reading and writing in one transaction, and the
+ * database is opened with IMMEDIATE transactions (see {@link Database#open}), so
+ * writers take turns and concurrent requests never see or leave behind half-finished
+ * changes.
  */
 class SharedCalendarModel {
-    /**
+    /*
      * Representation invariant:
-     * 
+     *   db != null, and db was returned by Database.open, so the events and votes
+     *   tables exist with the schema created there.
+     *   (The schema itself enforces that every vote refers to an existing event and
+     *   that each user has at most one vote per event.)
+     *
      * Abstraction function:
-     * 
+     *   AF(db) = the calendar whose events are the rows of db's events table. Each row
+     *            is one event, with the id, creator, course, name and type-specific
+     *            details stored in its columns; its votes are the rows of the votes
+     *            table with that event's id; it is deleted iff its deleted column is 1.
+     *            Only events that are not deleted are shown to users.
+     *
+     * Safety from rep exposure:
+     *   db is private and final and never returned. Every Event returned is a new,
+     *   immutable object built from the database, so it does not change when the
+     *   database does, and nothing done to it can change the stored calendar.
      */
     private final DataSource db;
 
@@ -334,18 +352,120 @@ class SharedCalendarModel {
         }
     }
 
-    public VoteRecord addVote(UserID uid, EventID eid, Vote vote) {
-        // TODO: add vote to event in a single transaction so concurrent votes aren't
-        // lost
-        return null;
+    /**
+     * Records {@code uid}'s vote on an event, replacing any vote they cast before (#30).
+     * {@link Vote#UPVOTE} endorses the event, or RSVPs to a study session (#26, #27);
+     * {@link Vote#DOWNVOTE} marks it for deletion (#28); {@link Vote#REMOVE} takes back
+     * {@code uid}'s vote, and changes nothing if they had not voted.
+     *
+     * <p>If, after the vote, the event has more marks for deletion than endorsements
+     * (#40), it is deleted. Deletion is permanent: a deleted event takes no more votes.
+     *
+     * <p>Reading the event, recording the vote and any deletion happen in one
+     * transaction, so concurrent votes on the same event are applied one at a time and
+     * none is lost.
+     *
+     * @param uid  the voting user
+     * @param eid  the event to vote on
+     * @param vote the user's new vote
+     * @return the event's score, confirmation and deletion state after the vote, with
+     *         {@code myVote} equal to {@code vote}; or null if no event has ever had id
+     *         {@code eid}, in which case nothing is changed
+     * @throws EventDeletedException    if the event has already been deleted; nothing is
+     *                                  changed
+     * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
+     *                                  event is a study session, which can only be
+     *                                  RSVP'd to (#27, #28); nothing is changed
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be read or written; nothing
+     *                                  is changed
+     */
+    public VoteRecord addVote(UserID uid, EventID eid, Vote vote)
+            throws SQLException, EventDeletedException {
+        Objects.requireNonNull(uid, "uid");
+        Objects.requireNonNull(eid, "eid");
+        Objects.requireNonNull(vote, "vote");
+        try (Connection connection = db.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                VoteRecord result = addVote(connection, uid, eid, vote);
+                connection.commit();
+                return result;
+            } catch (SQLException | EventDeletedException | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            }
+        }
     }
 
     /**
-     * Looks up one event. Currently the Event returned does not count votes.
+     * Records {@code uid}'s vote as described in {@link #addVote(UserID, EventID, Vote)},
+     * using the caller's connection. Does not commit or roll back: the caller owns the
+     * transaction and must roll back if this throws.
+     */
+    private static VoteRecord addVote(Connection connection, UserID uid, EventID eid, Vote vote)
+            throws SQLException, EventDeletedException {
+        Event event = getEvent(connection, eid);
+        if (event == null) {
+            return null;
+        }
+        if (event.deleted()) {
+            throw new EventDeletedException(eid);
+        }
+        if (vote == Vote.DOWNVOTE && event.typeField() instanceof TypeField.StudySession) {
+            throw new IllegalArgumentException("study sessions can't be marked for deletion");
+        }
+
+        Map<UserID, Vote> votes = new HashMap<>(event.votes());
+        if (vote == Vote.REMOVE) {
+            removeVote(connection, eid, uid);
+            votes.remove(uid);
+        } else {
+            setVote(connection, eid, uid, vote);
+            votes.put(uid, vote);
+        }
+
+        boolean deleted = Event.meetsDeletionRule(votes);
+        if (deleted) {
+            markDeleted(connection, eid);
+        }
+
+        Event after = new Event(event.eid(), event.creator(), event.course(), event.name(),
+                event.typeField(), votes, deleted);
+        return new VoteRecord(after.score(), after.confirmed(), after.deleted(), vote);
+    }
+
+    /**
+     * Removes {@code uid}'s vote on {@code eid}, if there is one, using the caller's
+     * connection.
+     */
+    private static void removeVote(Connection connection, EventID eid, UserID uid)
+            throws SQLException {
+        try (PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM votes WHERE event_id = ? AND user_id = ?")) {
+            delete.setInt(1, eid.eid());
+            delete.setInt(2, uid.uid());
+            delete.executeUpdate();
+        }
+    }
+
+    /** Sets {@code eid}'s deleted flag, using the caller's connection. */
+    private static void markDeleted(Connection connection, EventID eid) throws SQLException {
+        try (PreparedStatement update = connection.prepareStatement(
+                "UPDATE events SET deleted = 1 WHERE id = ?")) {
+            update.setInt(1, eid.eid());
+            update.executeUpdate();
+        }
+    }
+
+    /**
+     * Looks up one event, including an event that has been deleted.
      *
      * @param eid the id of the event
-     * @return the event with id {@code eid}, or null if no event has that id or it
-     *         is deleted
+     * @return the event with id {@code eid}, with its votes, or null if no event has
+     *         ever had that id. A deleted event is returned with
+     *         {@link Event#deleted()} true, so callers can tell a deleted event (for
+     *         example, to answer 410 Gone) from one that never existed (404 Not Found).
      * @throws NullPointerException if eid is null
      * @throws SQLException         if the database cannot be read
      */
@@ -357,15 +477,16 @@ class SharedCalendarModel {
     }
 
     /**
-     * Looks up one event using the caller's connection, so it can be part of the
-     * caller's transaction. Does not commit, roll back or close the connection.
+     * Looks up one event, including an event that has been deleted, using the
+     * caller's connection, so it can be part of the caller's transaction. Does not
+     * commit, roll back or close the connection.
      *
-     * @return the event with id {@code eid}, or null if no event has that id or it
-     *         is deleted
+     * @return the event with id {@code eid}, with its votes, or null if no event has
+     *         ever had that id; a deleted event has {@link Event#deleted()} true
      */
     private static Event getEvent(Connection connection, EventID eid) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement(
-                "SELECT * FROM events WHERE id = ? AND deleted = 0")) {
+                "SELECT * FROM events WHERE id = ?")) {
             query.setInt(1, eid.eid());
             try (ResultSet rows = query.executeQuery()) {
                 return rows.next() ? readEvent(connection, rows) : null;
