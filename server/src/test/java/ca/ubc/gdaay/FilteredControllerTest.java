@@ -74,7 +74,7 @@ class FilteredControllerTest {
 
     private Event addOnlineSession(String name, Course course, Instant start) throws Exception {
         return model.addEvent(ALICE, course, name,
-                new TypeField.OnlineStudySession(start, null, URI.create("https://zoom.us/j/1").toURL()));
+                new TypeField.OnlineStudySession(start, null, URI.create("https://zoom.us/j/1")));
     }
 
     private Event addInPersonSession(String name, Course course, Instant start) throws SQLException {
