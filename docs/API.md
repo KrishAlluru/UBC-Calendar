@@ -86,11 +86,22 @@ Returns a list of all valid courses. Returns exactly the below for the MVP.
 ```
 ---
 
-### GET /events[?course=][?before=][?after=]
-Returns a list of non-deleted events, optionally filtered by course. If a filter is specified,
-this will only return courses matching at least one filtered course and within the timeframe specified by the user. Specify multiple courses
-with `?course=CPEN100,CPEN200,...`. Specify events before a given date with `?before=2026-01-01` and after a given date with `?after=2026-01-01`. 
+### GET /events[?course=][?type=][?before=][?after=][?confirmed=]
+Returns a list of non-deleted events, optionally filtered by course, event type, timeframe and
+whether they are confirmed. Each filter that is given narrows the result; a filter that is left out
+does not restrict it. Events are sorted by time, then by `id`.
+
+| Parameter | Values | Default when omitted |
+|---|---|---|
+| `course` | One or more course codes from `GET /courses`, comma-separated: `?course=CPEN221,MATH253`. Returns events in any of them. | All courses |
+| `type` | One or more of `deadline`, `exam`, `studySession`, comma-separated: `?type=deadline,exam`. Returns events of any of them; `studySession` includes both in-person and online sessions. | All types |
+| `after` | A date, `?after=2026-01-01`. Returns events at or after it. | No lower bound |
+| `before` | A date, `?before=2026-01-01`. Returns events strictly before it. | No upper bound |
+| `confirmed` | `true` or `false`. `?confirmed=true` returns only confirmed events; `false` returns events whether or not they are confirmed. | `false` |
+
 The date specified in `?after=` must be before or equal to the date specified in `?before=`, otherwise the returned list will be empty.
+
+Events the user marked as completed are always returned; the client hides them if the user chooses to.
 
 #### Responses
 `200 OK`
