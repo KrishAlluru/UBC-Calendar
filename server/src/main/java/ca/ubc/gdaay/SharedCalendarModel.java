@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 import javax.sql.DataSource;
@@ -369,8 +370,9 @@ class SharedCalendarModel {
      * @param eid  the event to vote on
      * @param vote the user's new vote
      * @return the event's score, confirmation and deletion state after the vote, with
-     *         {@code myVote} equal to {@code vote}; or null if no event has ever had id
-     *         {@code eid}, in which case nothing is changed
+     *         {@code myVote} equal to {@code vote}
+     * @throws NoSuchElementException   if no event has ever had id {@code eid}; nothing is
+     *                                  changed
      * @throws EventDeletedException    if the event has already been deleted; nothing is
      *                                  changed
      * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
@@ -407,7 +409,7 @@ class SharedCalendarModel {
             throws SQLException, EventDeletedException {
         Event event = getEvent(connection, eid);
         if (event == null) {
-            return null;
+            throw new NoSuchElementException("no event with id " + eid.eid());
         }
         if (event.deleted()) {
             throw new EventDeletedException(eid);
@@ -462,17 +464,21 @@ class SharedCalendarModel {
      * Looks up one event, including an event that has been deleted.
      *
      * @param eid the id of the event
-     * @return the event with id {@code eid}, with its votes, or null if no event has
-     *         ever had that id. A deleted event is returned with
-     *         {@link Event#deleted()} true, so callers can tell a deleted event (for
+     * @return the event with id {@code eid}, with its votes. A deleted event is returned
+     *         with {@link Event#deleted()} true, so callers can tell a deleted event (for
      *         example, to answer 410 Gone) from one that never existed (404 Not Found).
-     * @throws NullPointerException if eid is null
-     * @throws SQLException         if the database cannot be read
+     * @throws NoSuchElementException if no event has ever had id {@code eid}
+     * @throws NullPointerException   if eid is null
+     * @throws SQLException           if the database cannot be read
      */
     public Event getEvent(EventID eid) throws SQLException {
         Objects.requireNonNull(eid, "eid");
         try (Connection connection = db.getConnection()) {
-            return getEvent(connection, eid);
+            Event event = getEvent(connection, eid);
+            if (event == null) {
+                throw new NoSuchElementException("no event with id " + eid.eid());
+            }
+            return event;
         }
     }
 

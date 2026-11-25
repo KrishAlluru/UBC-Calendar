@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -161,9 +162,9 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("getEvent on an unknown id gives null")
-    void unknownIdGivesNull() throws SQLException {
-        assertNull(model.getEvent(new EventID(999)));
+    @DisplayName("getEvent on an unknown id throws NoSuchElementException")
+    void unknownIdThrows() {
+        assertThrows(NoSuchElementException.class, () -> model.getEvent(new EventID(999)));
     }
 
     // ---------- duplicates (#18) ----------
@@ -504,9 +505,10 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("voting on an unknown event gives null")
-    void votingOnUnknownEventGivesNull() throws Exception {
-        assertNull(model.addVote(BOB, new EventID(999), Vote.UPVOTE));
+    @DisplayName("voting on an unknown event throws NoSuchElementException")
+    void votingOnUnknownEventThrows() {
+        assertThrows(NoSuchElementException.class,
+                () -> model.addVote(BOB, new EventID(999), Vote.UPVOTE));
     }
 
     @Test
