@@ -1,8 +1,6 @@
 package ca.ubc.gdaay;
 
-import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URL;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -54,14 +52,20 @@ class SharedCalendarModel {
      *
      * @param uid        the user creating the event
      * @param course     the event's course
-     * @param name       the event's name, 1 to 35 characters
-     * @param typeFields the event's type-specific details
+     * @param name       the event's name, 1 to {@value Event#MAX_NAME_LENGTH} characters
+     * @param typeFields the event's type-specific details; any location must be at most
+     *                   {@value Event#MAX_LOCATION_LENGTH} characters and any link at most
+     *                   {@value Event#MAX_LINK_LENGTH} characters
      * @return the stored event, with its new unique id and the creator's
      *         endorsement; or, if the submission was a duplicate, the existing
      *         event as it is after {@code uid}'s endorsement
-     * @throws IllegalArgumentException if name is empty or longer than 35
-     *                                  characters;
-     *                                  nothing is stored in that case
+     * @throws IllegalArgumentException if name is empty or longer than
+     *                                  {@value Event#MAX_NAME_LENGTH} characters, if a
+     *                                  location in typeFields is longer than
+     *                                  {@value Event#MAX_LOCATION_LENGTH} characters, or if
+     *                                  a link in typeFields is longer than
+     *                                  {@value Event#MAX_LINK_LENGTH} characters; nothing
+     *                                  is stored in that case
      * @throws NullPointerException     if any argument is null
      * @throws SQLException             if the database cannot be written
      */
@@ -198,12 +202,19 @@ class SharedCalendarModel {
      * @param uid        the user asking to change the event
      * @param eid        the event to change
      * @param course     the new course
-     * @param name       the new name, 1 to 35 characters
-     * @param typeFields the new type-specific details
+     * @param name       the new name, 1 to {@value Event#MAX_NAME_LENGTH} characters
+     * @param typeFields the new type-specific details; any location must be at most
+     *                   {@value Event#MAX_LOCATION_LENGTH} characters and any link at most
+     *                   {@value Event#MAX_LINK_LENGTH} characters
      * @return the event as it is after the change, or null if no event has that id
      *         or it is deleted; nothing is changed in that case
-     * @throws IllegalArgumentException if name is empty or longer than 35
-     *                                  characters
+     * @throws IllegalArgumentException if name is empty or longer than
+     *                                  {@value Event#MAX_NAME_LENGTH} characters, if a
+     *                                  location in typeFields is longer than
+     *                                  {@value Event#MAX_LOCATION_LENGTH} characters, or if
+     *                                  a link in typeFields is longer than
+     *                                  {@value Event#MAX_LINK_LENGTH} characters; nothing
+     *                                  is changed in that case
      * @throws NullPointerException     if any argument is null
      * @throws SQLException             if the database cannot be written
      */
@@ -418,25 +429,25 @@ class SharedCalendarModel {
 
         TypeField toTypeField() throws SQLException {
             return switch (type) {
-                case "deadline" -> new TypeField.Deadline(start, toUrl(link));
+                case "deadline" -> new TypeField.Deadline(start, toUri(link));
                 case "exam" -> new TypeField.Exam(start, end, location);
-                case "online_session" -> new TypeField.OnlineStudySession(start, end, toUrl(link));
+                case "online_session" -> new TypeField.OnlineStudySession(start, end, toUri(link));
                 case "in_person_session" -> new TypeField.InPersonStudySession(start, end, location);
                 default -> throw new SQLException("unknown event type in database: " + type);
             };
         }
 
-        private static String linkText(URL link) {
+        private static String linkText(URI link) {
             return link == null ? null : link.toString();
         }
 
-        private static URL toUrl(String text) throws SQLException {
+        private static URI toUri(String text) throws SQLException {
             if (text == null) {
                 return null;
             }
             try {
-                return URI.create(text).toURL();
-            } catch (MalformedURLException | IllegalArgumentException e) {
+                return URI.create(text);
+            } catch (IllegalArgumentException e) {
                 throw new SQLException("invalid link in database: " + text, e);
             }
         }

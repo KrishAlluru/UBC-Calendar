@@ -48,9 +48,10 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     /**
      * @throws NullPointerException if eid, creator, course, name, or typeField are null
      * @throws IllegalArgumentException if name is empty or longer than {@value MAX_NAME_LENGTH} 
-     * characters, if location is longer than {@value MAX_LOCATION_LENGTH} in the case of a
-     * InPersonStudySession, if link is longer than {@value MAX_LINK_LENGTH} in the case of an 
-     * OnlineStudySession, or if the event is both confirmed and deleted
+     * characters, if location is empty or longer than {@value MAX_LOCATION_LENGTH} in the case of a
+     * InPersonStudySession or Exam (when added), if link is empty or longer than 
+     * {@value MAX_LINK_LENGTH} in the case of an OnlineStudySession, or if the event is both 
+     * confirmed and deleted
      */
     public Event {
         Objects.requireNonNull(eid, "eid");
@@ -63,25 +64,29 @@ public record Event(EventID eid, UserID creator, Course course, String name,
             throw new IllegalArgumentException(
                     "name must be 1 to " + MAX_NAME_LENGTH + " characters");
         }
-        if(typeField instanceof TypeField.InPersonStudySession) {
-            if(((TypeField.InPersonStudySession) typeField).location().length() > MAX_LOCATION_LENGTH) {
+        if(typeField instanceof TypeField.InPersonStudySession inPersonStudySession
+            && (inPersonStudySession.location().length() < 1 
+            || inPersonStudySession.location().length() > MAX_LOCATION_LENGTH)) {
                 throw new IllegalArgumentException(
                     "location must be 1 to " + MAX_LOCATION_LENGTH + " characters");
-            }
         }
-        if(typeField instanceof TypeField.OnlineStudySession) {
-            if(((TypeField.OnlineStudySession) typeField).link().toString().length() > MAX_LINK_LENGTH || ((TypeField.OnlineStudySession) typeField).link().toString().length() < 1) {
-                throw new IllegalArgumentException(
-                    "link must be 1 to " + MAX_LINK_LENGTH + " characters");
-            }
+        if (typeField instanceof TypeField.Exam exam
+            && exam.location() != null
+            && (exam.location().length() < 1 
+            || exam.location().length() > MAX_LOCATION_LENGTH)){
+            throw new IllegalArgumentException(
+                "location must be 1 to " + MAX_LOCATION_LENGTH + " characters");
         }
-        if(typeField instanceof TypeField.Deadline) {
-            if(((TypeField.Deadline) typeField).link() != null){
-                if(((TypeField.Deadline) typeField).link().toString().length() < 1 ||  ((TypeField.Deadline) typeField).link().toString().length() > MAX_LINK_LENGTH){
+        if(typeField instanceof TypeField.OnlineStudySession onlineStudySession
+            && onlineStudySession.link().toString().length() > MAX_LINK_LENGTH) {
                 throw new IllegalArgumentException(
-                    "link must be 1 to " + MAX_LINK_LENGTH + " characters");
-                }
-            }
+                    "link must be maximum " + MAX_LINK_LENGTH + " characters");
+        }
+        if(typeField instanceof TypeField.Deadline deadline
+            && deadline.link() != null
+            && (deadline.link().toString().length() > MAX_LINK_LENGTH)){
+                throw new IllegalArgumentException(
+                    "link must be maximum " + MAX_LINK_LENGTH + " characters");
         }
         votes = Map.copyOf(votes);
     }
@@ -102,17 +107,23 @@ public record Event(EventID eid, UserID creator, Course course, String name,
     }
 
     /** @return true iff this event is not deleted, its score is at or above {@value CONFIRMED_THRESHOLD} 
-     *          and the ratio of endorsements to total votes is above {@value CONFIRMED_RATIO}*/
+     *          and the ratio of endorsements to total votes is at or above {@value CONFIRMED_RATIO}*/
     public boolean confirmed() {
-        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) score())/votes.size() >= CONFIRMED_RATIO ;
+        double endorsements = 0;
+        for(Vote vote : votes.values()){
+            if(vote.equals(Vote.UPVOTE)) {
+                endorsements++;
+            }
+        }
+        return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) endorsements/votes.size() >= CONFIRMED_RATIO);
     }
     /**
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
      * details or votes changed in between.
-     *
      * @param o the object to compare with
      * @return true iff {@code o} is an Event with the same eid
+     * 
      */
     @Override
     public boolean equals(Object o) {

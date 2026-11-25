@@ -8,10 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import java.net.MalformedURLException;
 import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -30,12 +27,8 @@ class EventTest {
     static final Instant T0 = Instant.parse("2026-12-01T10:00:00Z");
     static final Instant T1 = Instant.parse("2026-12-01T12:00:00Z");
 
-    static URL url(String s) {
-        try {
-            return new URI(s).toURL();
-        } catch (URISyntaxException | MalformedURLException e) {
-            throw new IllegalArgumentException(e);
-        }
+    static URI url(String s) {
+        return URI.create(s);
     }
 
     static final TypeField DEADLINE = new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1"));
@@ -122,6 +115,36 @@ class EventTest {
     void highScoreWithHighRatioIsConfirmed() {
         // Score 9 from 11 voters: clearly above both the threshold and the ratio.
         assertTrue(withVotes(10, 1, false).confirmed());
+    }
+
+    @Test
+    void exactlyEightyPercentUpvotesIsConfirmed() {
+        // 4 of 5 voters upvote: exactly 80%, and the score (3) meets the threshold.
+        // (Exactly 80% always means 4k up and k down, so the score is 3k: it can never be
+        // below the threshold. scoreBelowThresholdIsNotConfirmed covers that case.)
+        assertTrue(withVotes(4, 1, false).confirmed());
+        // 8 of 10 and 12 of 15 are also exactly 80%, with higher scores.
+        assertTrue(withVotes(8, 2, false).confirmed());
+        assertTrue(withVotes(12, 3, false).confirmed());
+    }
+
+    @Test
+    void justUnderEightyPercentUpvotesIsNotConfirmed() {
+        // 7 of 9 voters is about 77.8%, even though the score (5) is above the threshold.
+        assertFalse(withVotes(7, 2, false).confirmed());
+        // 11 of 14 is about 78.6%.
+        assertFalse(withVotes(11, 3, false).confirmed());
+    }
+
+    @Test
+    void justOverEightyPercentUpvotesIsConfirmed() {
+        // 9 of 11 voters is about 81.8%.
+        assertTrue(withVotes(9, 2, false).confirmed());
+    }
+
+    @Test
+    void eightyPercentButDeletedIsNotConfirmed() {
+        assertFalse(withVotes(4, 1, true).confirmed());
     }
 
     @Test
@@ -237,6 +260,44 @@ class EventTest {
     void deadlineValidation() {
         assertThrows(NullPointerException.class, () -> new TypeField.Deadline(null, null));
         assertNull(new TypeField.Deadline(T0, null).link());
+    }
+
+    static Stream<String> invalidLinks() {
+        return Stream.of(
+                "",                          // empty
+                "canvas.ubc.ca/mp1",         // relative: no scheme
+                "/courses/221",              // relative path
+                "javascript:alert(1)",       // runs code when clicked
+                "file:///etc/passwd",        // local file
+                "ftp://files.ubc.ca/a.pdf",  // not http(s)
+                "mailto:prof@ubc.ca",        // not a web page
+                "https:///no-host");         // http(s) but no host
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidLinks")
+    void invalidLinksAreRejected(String link) {
+        assertThrows(IllegalArgumentException.class, () -> new TypeField.Deadline(T0, url(link)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TypeField.OnlineStudySession(T0, null, url(link)));
+    }
+
+    @Test
+    void httpAndHttpsLinksAreAccepted() {
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("http://canvas.ubc.ca/mp1")));
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")));
+        assertDoesNotThrow(() -> new TypeField.Deadline(T0, url("HTTPS://CANVAS.UBC.CA/MP1")));
+        assertDoesNotThrow(() -> new TypeField.OnlineStudySession(T0, null,
+                url("https://ubc.zoom.us/j/123?pwd=abc#start")));
+    }
+
+    @Test
+    void linksCompareAsTextWithoutLookingUpHosts() {
+        // URI.equals compares text; URL.equals would resolve the hosts over the network.
+        assertEquals(new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")),
+                new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")));
+        assertNotEquals(new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp1")),
+                new TypeField.Deadline(T0, url("https://canvas.ubc.ca/mp2")));
     }
 
     @Test
