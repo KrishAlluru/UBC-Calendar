@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -117,7 +119,7 @@ class ContributeControllerTest {
     }
 
     private Event propose(UserID who, String name) throws SQLException {
-        return controller.addEvent(who, Course.CPEN221, name, deadline(NOV_20));
+        return controller.addEvent(who, Course.CPEN221, name, deadline(NOV_20)).event();
     }
 
     /** All non-deleted events in the database. */
@@ -158,7 +160,7 @@ class ContributeControllerTest {
                 new TypeField.OnlineStudySession(NOV_20, NOV_21, url("https://zoom.us/j/1")),
                 new TypeField.InPersonStudySession(NOV_20, null, "IKB"));
         for (TypeField tf : kinds) {
-            Event e = controller.addEvent(ALICE, Course.CPEN221, "Event", tf);
+            Event e = controller.addEvent(ALICE, Course.CPEN221, "Event", tf).event();
             assertEquals(tf, e.typeField());
             assertEquals(e.typeField(), model.getEvent(e.eid()).typeField());
         }
@@ -239,14 +241,14 @@ class ContributeControllerTest {
     void missingExamLocationIsAllowed() throws SQLException {
         // An exam's location is optional: null means "no location", unlike "".
         Event e = controller.addEvent(ALICE, Course.CPEN221, "Midterm",
-                new TypeField.Exam(NOV_20, null, null));
+                new TypeField.Exam(NOV_20, null, null)).event();
         assertEquals(null, ((TypeField.Exam) model.getEvent(e.eid()).typeField()).location());
     }
 
     @Test
     void missingDeadlineLinkIsAllowed() throws SQLException {
         // A deadline's link is optional.
-        Event e = controller.addEvent(ALICE, Course.CPEN221, "MP1", new TypeField.Deadline(NOV_20, null));
+        Event e = controller.addEvent(ALICE, Course.CPEN221, "MP1", new TypeField.Deadline(NOV_20, null)).event();
         assertEquals(null, ((TypeField.Deadline) model.getEvent(e.eid()).typeField()).link());
     }
 
@@ -308,6 +310,63 @@ class ContributeControllerTest {
     // ---------- duplicates ----------
 
     @Test
+    void newEventIsReportedAsCreated() throws SQLException {
+        Contribution c = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertTrue(c.created());
+        assertEquals("MP1", c.event().name());
+    }
+
+    @Test
+    void duplicateByAnotherUserIsReportedAsNotCreated() throws SQLException {
+        Event original = propose(ALICE, "MP1");
+        Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertFalse(c.created());
+        assertEquals(original.eid(), c.event().eid());
+        assertEquals(Vote.UPVOTE, c.event().votes().get(BOB));
+    }
+
+    @Test
+    void resubmittingYourOwnEventIsReportedAsNotCreated() throws SQLException {
+        Event original = propose(ALICE, "MP1");
+        Contribution c = controller.addEvent(ALICE, Course.CPEN221, "mp-1", deadline(NOV_20));
+        assertFalse(c.created());
+        assertEquals(original.eid(), c.event().eid());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), c.event().votes());   // not counted twice
+    }
+
+    @Test
+    void resubmittingADeletedEventIsReportedAsCreated() throws SQLException {
+        Event old = propose(ALICE, "MP1");
+        model.deleteEvent(ALICE, old.eid());
+        Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertTrue(c.created());
+        assertNotEquals(old.eid(), c.event().eid());
+    }
+
+    @Test
+    void concurrentIdenticalSubmissionsReportExactlyOneCreated() throws Exception {
+        int users = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(users);
+        try {
+            List<Future<Contribution>> results = new ArrayList<>();
+            for (int i = 0; i < users; i++) {
+                UserID who = new UserID(100 + i);
+                results.add(pool.submit(() -> controller.addEvent(who, Course.CPEN221, "MP1", deadline(NOV_20))));
+            }
+            int created = 0;
+            for (Future<Contribution> result : results) {
+                if (result.get().created()) {
+                    created++;
+                }
+            }
+            assertEquals(1, created);
+            assertEquals(1, storedEvents().size());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void duplicateIsEndorsedInsteadOfStored() throws SQLException {
         Event original = propose(ALICE, "MP1");
         Event again = propose(BOB, "MP1");
@@ -325,8 +384,8 @@ class ContributeControllerTest {
 
     @Test
     void sameSubmissionAtDifferentTimeIsNotADuplicate() throws SQLException {
-        Event a = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20));
-        Event b = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_21));
+        Event a = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20)).event();
+        Event b = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_21)).event();
         assertNotEquals(a.eid(), b.eid());
         assertEquals(2, storedEvents().size());
     }

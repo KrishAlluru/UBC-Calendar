@@ -105,8 +105,10 @@ class ContributeController {
      * @param course     the event's course
      * @param name       the event's name
      * @param typeFields the event's type-specific details
-     * @return the newly stored event, or the existing event if the submission was a
-     *         duplicate; in both cases as it is after {@code uid}'s endorsement
+     * @return the stored event as it is after {@code uid}'s endorsement, with
+     *         {@code created} true if it is a new event, or false if the submission was a
+     *         duplicate of an existing event. The route answers {@code 201 Created} when
+     *         {@code created} is true and {@code 200 OK} when it is false.
      * @throws NullPointerException     if any argument is null
      * @throws IllegalArgumentException if the submission fails any validation check other
      *                                  than the rate limit; the message says which check
@@ -115,7 +117,7 @@ class ContributeController {
      * @throws SQLException             if the database cannot be read or written; nothing
      *                                  is stored in that case
      */
-    public Event addEvent(UserID uid, Course course, String name, TypeField typeFields)
+    public Contribution addEvent(UserID uid, Course course, String name, TypeField typeFields)
             throws SQLException {
         Objects.requireNonNull(uid, "uid");
         //Validation of everything else is handled by the Event class and typefield
@@ -124,7 +126,7 @@ class ContributeController {
         //Check rate limits
         checkRateLimit(uid);           // adds `now`
         try {
-            return model.addEvent(uid, course, name, typeFields);
+            return model.addOrEndorseEvent(uid, course, name, typeFields);
         } catch (SQLException | RuntimeException e) {
             synchronized (proposals) { 
                 proposals.get(uid).removeLast();

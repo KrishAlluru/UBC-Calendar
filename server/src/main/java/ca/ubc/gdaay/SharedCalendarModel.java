@@ -70,15 +70,37 @@ class SharedCalendarModel {
      * @throws SQLException             if the database cannot be written
      */
     public Event addEvent(UserID uid, Course course, String name, TypeField typeFields) throws SQLException {
+        return addOrEndorseEvent(uid, course, name, typeFields).event();
+    }
+
+    /**
+     * Does exactly what {@link #addEvent} does, and also reports whether a new event was
+     * stored or an existing duplicate was endorsed. The two cases are told apart inside
+     * the same transaction as the insert, so the answer is always right even when
+     * identical submissions arrive at the same time.
+     *
+     * @param uid        the user creating the event
+     * @param course     the event's course
+     * @param name       the event's name; see {@link #addEvent}
+     * @param typeFields the event's type-specific details; see {@link #addEvent}
+     * @return the stored event, with {@code created} true if it is new, or false if the
+     *         submission was a duplicate and {@code uid}'s endorsement was recorded on the
+     *         existing event
+     * @throws IllegalArgumentException as for {@link #addEvent}; nothing is stored
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be written
+     */
+    public Contribution addOrEndorseEvent(UserID uid, Course course, String name, TypeField typeFields)
+            throws SQLException {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(course, "course");
         Objects.requireNonNull(name, "name");
         try (Connection connection = db.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                Event event = addEvent(connection, uid, course, name, typeFields);
+                Contribution result = addEvent(connection, uid, course, name, typeFields);
                 connection.commit();
-                return event;
+                return result;
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
                 throw e;
@@ -91,14 +113,14 @@ class SharedCalendarModel {
      * or endorses an existing duplicate instead. Does not commit or roll back: the
      * caller owns the transaction and must roll back if this throws.
      */
-    private static Event addEvent(Connection connection, UserID uid, Course course, String name, TypeField typeFields)
+    private static Contribution addEvent(Connection connection, UserID uid, Course course, String name, TypeField typeFields)
             throws SQLException {
         Row row = Row.toRow(Objects.requireNonNull(typeFields, "typeFields"));
 
         EventID duplicate = findDuplicate(connection, course, name, row);
         if (duplicate != null) {
             setVote(connection, duplicate, uid, Vote.UPVOTE);
-            return getEvent(connection, duplicate);
+            return new Contribution(getEvent(connection, duplicate), false);
         }
 
         int id;
@@ -137,7 +159,7 @@ class SharedCalendarModel {
             endorse.executeUpdate();
         }
 
-        return event;
+        return new Contribution(event, true);
     }
 
     /**
