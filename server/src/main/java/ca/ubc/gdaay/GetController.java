@@ -1,6 +1,7 @@
 package ca.ubc.gdaay;
 
 import java.sql.SQLException;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 
 /**
@@ -9,7 +10,8 @@ import java.util.Objects;
  * {@code GET /api/events/{id}}.
  *
  * <p>Deleted events are returned too, marked as deleted, so the route can tell an event
- * that was deleted (410 Gone) from an id that never existed (404 Not Found).
+ * that was deleted (410 Gone) from an id that never existed, which throws
+ * NoSuchElementException (404 Not Found).
  *
  * <p>Thread safety: one instance is shared by all requests, and getEvent may be called
  * from many threads at once. It only reads, so nothing in the database is changed.
@@ -34,10 +36,10 @@ class GetController {
      *
      * @param eid the id of the event
      * @return the event with id {@code eid}, with its details and votes; a deleted event is
-     *         returned with {@link Event#deleted()} true. Returns null if no event has ever
-     *         had that id.
-     * @throws NullPointerException if eid is null
-     * @throws SQLException         if the database cannot be read
+     *         returned with {@link Event#deleted()} true
+     * @throws NoSuchElementException if no event has ever had id {@code eid}
+     * @throws NullPointerException   if eid is null
+     * @throws SQLException           if the database cannot be read
      */
     public Event getEvent(EventID eid) throws SQLException {
         Objects.requireNonNull(eid, "eid");

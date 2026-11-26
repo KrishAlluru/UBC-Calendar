@@ -3,7 +3,6 @@ package ca.ubc.gdaay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +12,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -68,14 +68,15 @@ class GetControllerTest {
     }
 
     @Test
-    void unknownIdGivesNull() throws SQLException {
-        assertNull(controller.getEvent(new EventID(999)));
+    void unknownIdThrows() {
+        assertThrows(NoSuchElementException.class, () -> controller.getEvent(new EventID(999)));
     }
 
     @Test
-    void unknownIdGivesNullEvenWhenOtherEventsExist() throws SQLException {
+    void unknownIdThrowsEvenWhenOtherEventsExist() throws SQLException {
         Event stored = addDeadline("MP1");
-        assertNull(controller.getEvent(new EventID(stored.eid().eid() + 1)));
+        assertThrows(NoSuchElementException.class,
+                () -> controller.getEvent(new EventID(stored.eid().eid() + 1)));
     }
 
     @Test
