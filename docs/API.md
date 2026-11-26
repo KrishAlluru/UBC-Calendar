@@ -174,9 +174,13 @@ and deletion status of the event.
   "score": 1,
   "confirmed": false,
   "deleted": false,
-  "myVote": 1
+  "myVote": 1,
+  "changed": true
 }
 ```
+`changed` is `false` if the vote had no effect: the user voted the same way they already had, or
+removed a vote they did not have.
+
 `410 Gone` if the specified event with `id` has been deleted.
 
 `404 Not Found` if the specified `id` does not exist

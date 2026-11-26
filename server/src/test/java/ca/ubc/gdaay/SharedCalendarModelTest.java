@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -34,22 +36,30 @@ import org.junit.jupiter.api.io.TempDir;
  *                         only in case, spaces or punctuation) vs a near-miss (different
  *                         time) vs a duplicate of a deleted event; duplicate submitted by
  *                         another user vs by the same user; concurrent submissions
- *   getEvent:             existing id; unknown id; deleted id
+ *   getEvent:             existing id; unknown id; deleted id (returned, marked deleted)
  *   returnFilteredEvents: event in vs not in a selected course; event exactly at afterDate
  *                         (included) vs exactly at beforeDate (excluded); no courses
  *                         selected; several events (sorted by time); deleted event
  *   deleteEvent:          live event; already deleted; unknown id
  *   updateEvent:          live event; change to another kind of event; unknown id;
  *                         deleted id; invalid new name
+ *   addVote:              UPVOTE vs DOWNVOTE vs REMOVE; a first vote vs changing a vote vs
+ *                         repeating it vs removing with no earlier vote; deadline vs study
+ *                         session; marks fewer than / equal to / more than endorsements;
+ *                         enough endorsements to confirm, then a mark; the creator removing
+ *                         their own endorsement; unknown id; event deleted by votes vs by
+ *                         deleteEvent; a null argument; concurrent votes and marks
  *   persistence:          a new model on the same file sees earlier data
  *
- * Not tested yet (later milestones): addVote (still a stub); creator-only and
- * study-session-only rules for updateEvent and deleteEvent (week 3, needs cookies).
+ * Not tested yet (later milestones): creator-only and study-session-only rules for
+ * updateEvent and deleteEvent (week 3, needs cookies).
  */
 class SharedCalendarModelTest {
 
     private static final UserID ALICE = new UserID(1);
     private static final UserID BOB = new UserID(2);
+    private static final UserID CAROL = new UserID(3);
+    private static final UserID DAVE = new UserID(4);
 
     // Times in UTC. Vancouver is UTC-7, so midnight Nov 1 there is 07:00 UTC.
     private static final Instant NOV_1 = Instant.parse("2026-11-01T07:00:00Z");
@@ -152,9 +162,9 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("getEvent on an unknown id gives null")
-    void unknownIdGivesNull() throws SQLException {
-        assertNull(model.getEvent(new EventID(999)));
+    @DisplayName("getEvent on an unknown id throws NoSuchElementException")
+    void unknownIdThrows() {
+        assertThrows(NoSuchElementException.class, () -> model.getEvent(new EventID(999)));
     }
 
     // ---------- duplicates (#18) ----------
@@ -283,9 +293,23 @@ class SharedCalendarModelTest {
         assertEquals(event.eid(), deleted.eid());
         assertEquals("MP3", deleted.name());
         assertTrue(deleted.deleted());
-        assertNull(model.getEvent(event.eid()));
         assertEquals(List.of(), everything());
         assertNull(model.deleteEvent(BOB, event.eid()));
+    }
+
+    @Test
+    @DisplayName("getEvent still finds a deleted event, marked as deleted")
+    void getEventReturnsDeletedEventMarkedDeleted() throws SQLException {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.deleteEvent(BOB, event.eid());
+
+        Event read = model.getEvent(event.eid());
+
+        assertNotNull(read); // so the route can answer 410 Gone, not 404 Not Found
+        assertEquals(event.eid(), read.eid());
+        assertEquals("MP3", read.name());
+        assertTrue(read.deleted());
+        assertFalse(read.confirmed());
     }
 
     @Test
@@ -335,6 +359,200 @@ class SharedCalendarModelTest {
         Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
         model.deleteEvent(ALICE, event.eid());
         assertNull(model.updateEvent(ALICE, event.eid(), Course.CPEN221, "MP3 fixed", details));
+    }
+
+    // ---------- addVote ----------
+
+    @Test
+    @DisplayName("#26 an endorsement is stored and counted")
+    void endorsementIsStoredAndCounted() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.UPVOTE);
+
+        assertEquals(2, record.score()); // Alice's automatic endorsement plus Bob's
+        assertEquals(Vote.UPVOTE, record.myVote());
+        assertFalse(record.deleted());
+        assertEquals(Vote.UPVOTE, model.getEvent(event.eid()).votes().get(BOB));
+    }
+
+    @Test
+    @DisplayName("#30 a user's latest vote replaces their earlier one")
+    void latestVoteReplacesEarlierVote() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        model.addVote(BOB, event.eid(), Vote.UPVOTE);
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.DOWNVOTE);
+
+        assertEquals(0, record.score()); // Alice +1, Bob -1
+        Event read = model.getEvent(event.eid());
+        assertEquals(Vote.DOWNVOTE, read.votes().get(BOB));
+        assertEquals(2, read.votes().size());
+    }
+
+    @Test
+    @DisplayName("voting the same way twice counts once")
+    void repeatedVoteCountsOnce() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        model.addVote(BOB, event.eid(), Vote.UPVOTE);
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.UPVOTE);
+
+        assertEquals(2, record.score());
+        assertFalse(record.changed());
+        assertEquals(2, model.getEvent(event.eid()).votes().size());
+    }
+
+    @Test
+    @DisplayName("REMOVE takes back a vote")
+    void removeTakesBackVote() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.addVote(BOB, event.eid(), Vote.UPVOTE);
+
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.REMOVE);
+
+        assertEquals(1, record.score());
+        assertEquals(Vote.REMOVE, record.myVote());
+        assertFalse(model.getEvent(event.eid()).votes().containsKey(BOB));
+    }
+
+    @Test
+    @DisplayName("REMOVE without an earlier vote changes nothing")
+    void removeWithoutVoteChangesNothing() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.REMOVE);
+
+        assertEquals(1, record.score());
+        assertFalse(record.changed());
+        assertEquals(1, model.getEvent(event.eid()).votes().size());
+    }
+
+    @Test
+    @DisplayName("changed is true exactly when the user's vote is different from before")
+    void changedReportsWhetherTheVoteChanged() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        assertTrue(model.addVote(BOB, event.eid(), Vote.UPVOTE).changed());    // none -> up
+        assertFalse(model.addVote(BOB, event.eid(), Vote.UPVOTE).changed());   // up -> up
+        assertTrue(model.addVote(BOB, event.eid(), Vote.DOWNVOTE).changed());  // up -> down
+        assertTrue(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());    // down -> none
+        assertFalse(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());   // none -> none
+        assertFalse(model.addVote(ALICE, event.eid(), Vote.UPVOTE).changed()); // creator's own
+    }
+
+    @Test
+    @DisplayName("the creator can take back their own endorsement without deleting the event")
+    void creatorCanRemoveOwnEndorsement() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        VoteRecord record = model.addVote(ALICE, event.eid(), Vote.REMOVE);
+
+        assertEquals(0, record.score());
+        assertFalse(record.deleted()); // no marks, so not more marks than endorsements
+        assertEquals(1, everything().size());
+    }
+
+    @Test
+    @DisplayName("#41 enough endorsements confirm an event, and a mark can take it away")
+    void endorsementsConfirmAndAMarkUnconfirms() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        assertFalse(model.addVote(BOB, event.eid(), Vote.UPVOTE).confirmed());   // 2 to 0
+        assertTrue(model.addVote(CAROL, event.eid(), Vote.UPVOTE).confirmed());  // 3 to 0
+        assertTrue(model.getEvent(event.eid()).confirmed());
+        assertFalse(model.addVote(DAVE, event.eid(), Vote.DOWNVOTE).confirmed()); // 3 to 1
+    }
+
+    @Test
+    @DisplayName("#40 equal endorsements and marks don't delete the event")
+    void equalMarksDoNotDelete() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        VoteRecord record = model.addVote(BOB, event.eid(), Vote.DOWNVOTE); // 1 to 1
+
+        assertFalse(record.deleted());
+        assertEquals(1, everything().size());
+    }
+
+    @Test
+    @DisplayName("#40 more marks than endorsements deletes the event")
+    void moreMarksDeletes() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.addVote(BOB, event.eid(), Vote.DOWNVOTE);
+
+        VoteRecord record = model.addVote(CAROL, event.eid(), Vote.DOWNVOTE); // 1 to 2
+
+        assertTrue(record.deleted());
+        assertFalse(record.confirmed());
+        assertTrue(model.getEvent(event.eid()).deleted());
+        assertEquals(List.of(), everything());
+    }
+
+    @Test
+    @DisplayName("#40 deletion is permanent: later votes are refused and change nothing")
+    void votesOnDeletedEventAreRefused() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.addVote(BOB, event.eid(), Vote.DOWNVOTE);
+        model.addVote(CAROL, event.eid(), Vote.DOWNVOTE); // deleted
+
+        assertThrows(EventDeletedException.class,
+                () -> model.addVote(DAVE, event.eid(), Vote.UPVOTE));
+        assertThrows(EventDeletedException.class,
+                () -> model.addVote(BOB, event.eid(), Vote.UPVOTE)); // changing their mind
+        assertThrows(EventDeletedException.class,
+                () -> model.addVote(BOB, event.eid(), Vote.REMOVE));
+
+        Event read = model.getEvent(event.eid());
+        assertTrue(read.deleted());
+        assertEquals(3, read.votes().size());
+        assertEquals(Vote.DOWNVOTE, read.votes().get(BOB));
+    }
+
+    @Test
+    @DisplayName("voting on an event deleted with deleteEvent is refused")
+    void votesOnEventDeletedByDeleteEventAreRefused() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.deleteEvent(ALICE, event.eid());
+
+        assertThrows(EventDeletedException.class,
+                () -> model.addVote(BOB, event.eid(), Vote.UPVOTE));
+    }
+
+    @Test
+    @DisplayName("voting on an unknown event throws NoSuchElementException")
+    void votingOnUnknownEventThrows() {
+        assertThrows(NoSuchElementException.class,
+                () -> model.addVote(BOB, new EventID(999), Vote.UPVOTE));
+    }
+
+    @Test
+    @DisplayName("#27 #28 study sessions take RSVPs but can't be marked for deletion")
+    void studySessionsTakeRsvpsButNotMarks() throws Exception {
+        Event session = model.addEvent(ALICE, Course.MATH253, "Study",
+                new TypeField.InPersonStudySession(NOV_20, null, "IKB 3F"));
+
+        assertEquals(2, model.addVote(BOB, session.eid(), Vote.UPVOTE).score()); // Bob RSVPs
+
+        assertThrows(IllegalArgumentException.class,
+                () -> model.addVote(CAROL, session.eid(), Vote.DOWNVOTE));
+        assertThrows(IllegalArgumentException.class,
+                () -> model.addVote(BOB, session.eid(), Vote.DOWNVOTE));
+
+        Event read = model.getEvent(session.eid());
+        assertEquals(2, read.votes().size());
+        assertFalse(read.votes().containsKey(CAROL));
+        assertEquals(Vote.UPVOTE, read.votes().get(BOB)); // the refused vote changed nothing
+    }
+
+    @Test
+    @DisplayName("a null argument to addVote throws NullPointerException")
+    void addVoteNullArgumentThrows() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        assertThrows(NullPointerException.class, () -> model.addVote(null, event.eid(), Vote.UPVOTE));
+        assertThrows(NullPointerException.class, () -> model.addVote(BOB, null, Vote.UPVOTE));
+        assertThrows(NullPointerException.class, () -> model.addVote(BOB, event.eid(), null));
     }
 
     // ---------- persistence ----------
@@ -391,5 +609,66 @@ class SharedCalendarModelTest {
         List<Event> stored = everything();
         assertEquals(1, stored.size());        // only one event, despite 20 submissions
         assertEquals(20, stored.get(0).score()); // every submitter endorses it
+    }
+
+    @Test
+    @DisplayName("#60 votes cast from many threads at once are all counted")
+    void concurrentVotesAreAllCounted() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        List<Future<VoteRecord>> results = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            UserID voter = new UserID(100 + i);
+            results.add(pool.submit(() -> model.addVote(voter, event.eid(), Vote.UPVOTE)));
+        }
+        for (Future<VoteRecord> result : results) {
+            result.get(); // get() rethrows anything a thread threw
+        }
+        pool.shutdown();
+
+        assertEquals(41, model.getEvent(event.eid()).score()); // Alice plus 40 voters
+    }
+
+    @Test
+    @DisplayName("#40 #60 simultaneous marks delete the event once, and later marks are refused")
+    void concurrentMarksDeleteExactlyOnce() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        for (int i = 0; i < 4; i++) {
+            model.addVote(new UserID(10 + i), event.eid(), Vote.UPVOTE); // 5 endorsements in all
+        }
+
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        List<Future<VoteRecord>> results = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            UserID marker = new UserID(100 + i);
+            results.add(pool.submit(() -> model.addVote(marker, event.eid(), Vote.DOWNVOTE)));
+        }
+        int accepted = 0;
+        int refused = 0;
+        int deletions = 0;
+        for (Future<VoteRecord> result : results) {
+            try {
+                if (result.get().deleted()) {
+                    deletions++;
+                }
+                accepted++;
+            } catch (ExecutionException e) {
+                if (!(e.getCause() instanceof EventDeletedException)) {
+                    throw e;
+                }
+                refused++;
+            }
+        }
+        pool.shutdown();
+
+        // Votes are applied one at a time, so the 6th mark (6 marks to 5 endorsements)
+        // deletes the event and every mark after it is refused.
+        assertEquals(6, accepted);
+        assertEquals(14, refused);
+        assertEquals(1, deletions);
+        Event read = model.getEvent(event.eid());
+        assertTrue(read.deleted());
+        assertEquals(11, read.votes().size()); // 5 endorsements and 6 marks
     }
 }

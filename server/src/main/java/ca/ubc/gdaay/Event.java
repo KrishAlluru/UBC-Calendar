@@ -118,6 +118,18 @@ public record Event(EventID eid, UserID creator, Course course, String name,
         return !deleted && score() >= CONFIRMED_THRESHOLD && ((double) endorsements/votes.size() >= CONFIRMED_RATIO);
     }
     /**
+     * @param votes every user's current vote on one event
+     * @return true iff there are more marks for deletion than endorsements (#40), which
+     *         is the same as the score being below zero
+     */
+    public static boolean meetsDeletionRule(Map<UserID, Vote> votes) {
+        int score = 0;
+        for (Vote vote : votes.values()) {
+            score += vote.getValue();
+        }
+        return score < 0;
+    }
+    /**
      * Two events are equal if they have the same id, i.e. they are snapshots of the same
      * stored event. Snapshots read at different times are equal even if the event's
      * details or votes changed in between.

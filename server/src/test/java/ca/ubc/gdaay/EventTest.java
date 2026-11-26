@@ -154,6 +154,40 @@ class EventTest {
         assertFalse(e.confirmed());
     }
 
+    // ------------------------------------------------------------ deletion rule (#40)
+    // Partitions: no votes; endorsements > marks; endorsements == marks; marks exactly one
+    // more than endorsements; only marks.
+
+    @Test
+    void noVotesDoesNotMeetDeletionRule() {
+        assertFalse(Event.meetsDeletionRule(votes(0, 0)));
+    }
+
+    @Test
+    void moreEndorsementsThanMarksDoesNotMeetDeletionRule() {
+        assertFalse(Event.meetsDeletionRule(votes(2, 1)));
+        assertFalse(Event.meetsDeletionRule(votes(1, 0)));
+    }
+
+    @Test
+    void equalEndorsementsAndMarksDoesNotMeetDeletionRule() {
+        // "More marks than endorsements" is strict, so a tie keeps the event.
+        assertFalse(Event.meetsDeletionRule(votes(1, 1)));
+        assertFalse(Event.meetsDeletionRule(votes(3, 3)));
+    }
+
+    @Test
+    void oneMoreMarkThanEndorsementsMeetsDeletionRule() {
+        assertTrue(Event.meetsDeletionRule(votes(1, 2)));
+        assertTrue(Event.meetsDeletionRule(votes(3, 4)));
+    }
+
+    @Test
+    void onlyMarksMeetsDeletionRule() {
+        assertTrue(Event.meetsDeletionRule(votes(0, 1)));
+        assertTrue(Event.meetsDeletionRule(votes(0, 3)));
+    }
+
     @Test
     void constructorRejectsNullComponents() {
         assertThrows(NullPointerException.class,
