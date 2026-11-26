@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -161,9 +162,9 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("getEvent on an unknown id gives null")
-    void unknownIdGivesNull() throws SQLException {
-        assertNull(model.getEvent(new EventID(999)));
+    @DisplayName("getEvent on an unknown id throws NoSuchElementException")
+    void unknownIdThrows() {
+        assertThrows(NoSuchElementException.class, () -> model.getEvent(new EventID(999)));
     }
 
     // ---------- duplicates (#18) ----------
@@ -398,6 +399,7 @@ class SharedCalendarModelTest {
         VoteRecord record = model.addVote(BOB, event.eid(), Vote.UPVOTE);
 
         assertEquals(2, record.score());
+        assertFalse(record.changed());
         assertEquals(2, model.getEvent(event.eid()).votes().size());
     }
 
@@ -422,7 +424,21 @@ class SharedCalendarModelTest {
         VoteRecord record = model.addVote(BOB, event.eid(), Vote.REMOVE);
 
         assertEquals(1, record.score());
+        assertFalse(record.changed());
         assertEquals(1, model.getEvent(event.eid()).votes().size());
+    }
+
+    @Test
+    @DisplayName("changed is true exactly when the user's vote is different from before")
+    void changedReportsWhetherTheVoteChanged() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        assertTrue(model.addVote(BOB, event.eid(), Vote.UPVOTE).changed());    // none -> up
+        assertFalse(model.addVote(BOB, event.eid(), Vote.UPVOTE).changed());   // up -> up
+        assertTrue(model.addVote(BOB, event.eid(), Vote.DOWNVOTE).changed());  // up -> down
+        assertTrue(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());    // down -> none
+        assertFalse(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());   // none -> none
+        assertFalse(model.addVote(ALICE, event.eid(), Vote.UPVOTE).changed()); // creator's own
     }
 
     @Test
@@ -504,9 +520,10 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("voting on an unknown event gives null")
-    void votingOnUnknownEventGivesNull() throws Exception {
-        assertNull(model.addVote(BOB, new EventID(999), Vote.UPVOTE));
+    @DisplayName("voting on an unknown event throws NoSuchElementException")
+    void votingOnUnknownEventThrows() {
+        assertThrows(NoSuchElementException.class,
+                () -> model.addVote(BOB, new EventID(999), Vote.UPVOTE));
     }
 
     @Test
