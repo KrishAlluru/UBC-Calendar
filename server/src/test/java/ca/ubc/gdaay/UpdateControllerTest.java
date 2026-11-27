@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,8 +53,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class UpdateControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     private static final Instant T10 = Instant.parse("2026-12-01T10:00:00Z");
     private static final Instant T12 = Instant.parse("2026-12-01T12:00:00Z");
@@ -288,8 +289,8 @@ class UpdateControllerTest {
     void correctingADeletedDeadlineIsRejected() throws Exception {
         Event original = addDeadline(ALICE, "MP1");
         // Deleted by votes: two marks outnumber Alice's endorsement (#40).
-        model.addVote(new UserID(901), original.eid(), Vote.DOWNVOTE);
-        model.addVote(new UserID(902), original.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), original.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), original.eid(), Vote.DOWNVOTE);
 
         assertThrows(EventDeletedException.class,
                 () -> controller.updateEvent(BOB, original.eid(), Course.CPEN221, "MP1", deadline(T12)));
@@ -448,7 +449,7 @@ class UpdateControllerTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<Contribution>> results = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
-            UserID user = new UserID(100 + i);
+            UserID user = new UserID(new UUID(0, 100 + i));
             results.add(pool.submit(() -> controller.updateEvent(user, original.eid(), Course.CPEN221, "MP1",
                     deadline(T12))));
         }

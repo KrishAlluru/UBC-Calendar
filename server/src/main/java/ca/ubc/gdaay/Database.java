@@ -49,7 +49,7 @@ final class Database {
                                  ('deadline', 'exam', 'online_session', 'in_person_session')),
                     course   TEXT    NOT NULL,
                     name     TEXT    NOT NULL,
-                    creator  INTEGER NOT NULL,
+                    creator  TEXT    NOT NULL,                -- UserID uuid
                     start_at INTEGER NOT NULL,              -- epoch seconds, UTC; also works as due time for deadlines
                     end_at   INTEGER,                       -- NULL if the event has no end time
                     location TEXT,                          -- for exams and in-person study sessions
@@ -59,7 +59,7 @@ final class Database {
             statement.execute("""
                 CREATE TABLE IF NOT EXISTS votes (
                     event_id INTEGER NOT NULL REFERENCES events(id),
-                    user_id  INTEGER NOT NULL,
+                    user_id  TEXT    NOT NULL,                -- UserID uuid
                     value    INTEGER NOT NULL CHECK (value IN (-1, 1)),
                     PRIMARY KEY (event_id, user_id)  -- at most one vote per user per event
                 )""");

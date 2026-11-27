@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,10 +46,10 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class VoteControllerTest {
 
-    private static final UserID ALICE = new UserID(1);   // creates the events
-    private static final UserID BOB = new UserID(2);
-    private static final UserID CAROL = new UserID(3);
-    private static final UserID DAVE = new UserID(4);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));   // creates the events
+    private static final UserID BOB = new UserID(new UUID(0, 2));
+    private static final UserID CAROL = new UserID(new UUID(0, 3));
+    private static final UserID DAVE = new UserID(new UUID(0, 4));
 
     private static final Instant NOV_20 = Instant.parse("2026-11-21T06:59:00Z");
     private static final Instant NOW = Instant.parse("2026-11-16T12:00:00Z");
@@ -179,7 +180,7 @@ class VoteControllerTest {
 
     @Test
     void anyUserIdIsAccepted() {
-        assertDoesNotThrow(() -> controller.voteForEvent(new UserID(987654), deadline("MP1").eid(), Vote.UPVOTE));
+        assertDoesNotThrow(() -> controller.voteForEvent(new UserID(new UUID(0, 987654)), deadline("MP1").eid(), Vote.UPVOTE));
     }
 
     @Test
@@ -403,7 +404,7 @@ class VoteControllerTest {
         try {
             List<Future<VoteRecord>> results = new ArrayList<>();
             for (int i = 0; i < users; i++) {
-                UserID who = new UserID(100 + i);
+                UserID who = new UserID(new UUID(0, 100 + i));
                 results.add(pool.submit(() -> controller.voteForEvent(who, eid, Vote.UPVOTE)));
             }
             for (Future<VoteRecord> result : results) {
