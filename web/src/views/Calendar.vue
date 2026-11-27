@@ -13,7 +13,7 @@ import '@fullcalendar/vue3/themes/monarch/theme.css'
 import '@fullcalendar/vue3/themes/monarch/palettes/purple.css'
 import { computed } from "vue"
 
-const emit = defineEmits(["day-clicked"])
+const emit = defineEmits(["day-clicked", "range-change"])
 
 const props = defineProps({
   events: {
@@ -38,6 +38,7 @@ const calendarOptions = computed(() => ({
   dayCellClass: 'calendar-day-cell',
   eventClass: 'calendar-event-badge',
   dateClick: dayClick,
+  datesSet: (info) => emit("range-change", { start: info.start, end: info.end }),
   events: props.events
 }));
 </script>

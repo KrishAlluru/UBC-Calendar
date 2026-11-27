@@ -2,16 +2,16 @@
 // owns the app state and every request to /api; the views only display props and emit events
 import { ref, computed, onMounted } from 'vue'
 import MonthView from './views/MonthView.vue'
-import DayView from './views/DayView.vue'
-import FilterView from './views/FilterView.vue'
-import AddView from './views/AddView.vue'
+
+const ALL_TYPES = ['deadline', 'exam', 'studySession']
+const DAY_MS = 86_400_000
 
 const courses = ref([])
 const selectedCourses = ref([])
+const selectedTypes = ref(ALL_TYPES)
 const events = ref([])
-const month = ref(firstOfMonth(new Date()))
-const openDay = ref(null)
-const filterOpen = ref(false)
+// the local days the calendar shows, { start, end } with end exclusive, set by MonthView
+const range = ref(null)
 const addOpen = ref(false)
 // the event AddView is modifying, or null while it adds a new one
 const editing = ref(null)
@@ -57,13 +57,20 @@ async function loadCourses() {
 }
 
 async function loadEvents() {
-  // one extra day on each side because the server's days are utc and the grid's are local
+  if (!range.value || selectedTypes.value.length === 0) {
+    events.value = []
+    return
+  }
+  // one extra day on each side because the server's days are utc and the calendar's are local
   const params = new URLSearchParams({
-    after: isoDate(addDays(month.value, -1)),
-    before: isoDate(addDays(lastOfMonth(month.value), 2))
+    after: isoDate(new Date(range.value.start.getTime() - DAY_MS)),
+    before: isoDate(new Date(range.value.end.getTime() + DAY_MS))
   })
   if (selectedCourses.value.length > 0) {
     params.set('course', selectedCourses.value.join(','))
+  }
+  if (selectedTypes.value.length < ALL_TYPES.length) {
+    params.set('type', selectedTypes.value.join(','))
   }
   events.value = (await request('GET', `/events?${params}`)).events
 }
@@ -178,43 +185,39 @@ function utc(localDateTime) {
 }
 
 function applyFilters(chosen) {
-  selectedCourses.value = chosen
-  filterOpen.value = false
+  selectedCourses.value = chosen.courses
+  selectedTypes.value = chosen.types
   loadEvents().catch(console.error)
 }
 
-const monthLabel = computed(() =>
-  month.value.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
-)
+function changeRange(newRange) {
+  range.value = newRange
+  loadEvents().catch(console.error)
+}
 
-const days = computed(() => {
-  const result = []
-  for (let d = 1; d <= lastOfMonth(month.value).getUTCDate(); d++) {
-    const date = isoDate(new Date(Date.UTC(month.value.getUTCFullYear(), month.value.getUTCMonth(), d)))
-    result.push({ date, label: String(d), events: events.value.filter((e) => eventDate(e) === date) })
+// fullcalendar needs a title and a local date; the times are shown as local HH:MM
+const calendarEvents = computed(() => events.value.map((e) => {
+  const fields = { ...e.typeFields }
+  for (const key of ['dueAt', 'startAt', 'endAt']) {
+    if (fields[key]) {
+      fields[key] = localTime(fields[key])
+    }
   }
-  return result
-})
+  return { ...e, title: e.name, date: localDate(e.typeFields.dueAt ?? e.typeFields.startAt), typeFields: fields }
+}))
 
-const openDayEvents = computed(() => days.value.find((day) => day.date === openDay.value)?.events ?? [])
-
-// the day the event falls on in the device's time zone
-function eventDate(event) {
-  const time = new Date(event.typeFields.dueAt ?? event.typeFields.startAt)
-  const pad = (n) => String(n).padStart(2, '0')
+function localDate(utcTime) {
+  const time = new Date(utcTime)
   return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`
 }
 
-function addDays(date, days) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days))
+function localTime(utcTime) {
+  const time = new Date(utcTime)
+  return `${pad(time.getHours())}:${pad(time.getMinutes())}`
 }
 
-function firstOfMonth(date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1))
-}
-
-function lastOfMonth(date) {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0))
+function pad(n) {
+  return String(n).padStart(2, '0')
 }
 
 function isoDate(date) {
@@ -223,39 +226,24 @@ function isoDate(date) {
 
 onMounted(() => {
   loadCourses().catch(console.error)
-  loadEvents().catch(console.error)
 })
 </script>
 
 <template>
   <MonthView
-    :month-label="monthLabel"
-    :days="days"
-    @select-day="(date) => (openDay = date)"
-    @select-filter="filterOpen = true"
+    :courses="courses"
+    :events="calendarEvents"
+    :selected-courses="selectedCourses"
+    :selected-types="selectedTypes"
+    :add-open="addOpen"
+    @range-change="changeRange"
+    @apply-filters="applyFilters"
     @select-add="startAdd"
-  />
-  <DayView
-    v-if="openDay"
-    :date="openDay"
-    :events="openDayEvents"
-    @close="openDay = null"
+    @close-add="closeAdd"
+    @submit="(draft) => submitDraft(draft).catch(report)"
     @endorse="(id) => vote(id, 1)"
     @mark-delete="(id) => vote(id, -1)"
     @modify="startModify"
     @delete="deleteEvent"
-  />
-  <FilterView
-    v-if="filterOpen"
-    :courses="courses"
-    :selected-courses="selectedCourses"
-    @apply-filters="applyFilters"
-    @cancel="filterOpen = false"
-  />
-  <AddView
-    v-if="addOpen"
-    :courses="courses"
-    @submit="(draft) => submitDraft(draft).catch(report)"
-    @cancel="closeAdd"
   />
 </template>
