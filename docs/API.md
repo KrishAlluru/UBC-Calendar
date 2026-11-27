@@ -139,6 +139,7 @@ can use this status to tell the user the event already existed.
 }
 ```
 `400 Bad Request` if the event is malformed or fails validation
+
 `429 Too Many Requests` if the user exceeds rate limits
 
 ---
@@ -202,6 +203,31 @@ into another kind of event or the other way round
 `404 Not Found` if the specified `id` does not exist
 
 `429 Too Many Requests` if the event is a deadline or exam and the user exceeds rate limits
+
+---
+
+### DELETE /events/{id}
+Deletes the study session with the given `id`. Only the user who created it may delete it (#20).
+Deletion is permanent: the session no longer appears in `GET /events`, and `GET /events/{id}` answers
+`410 Gone`. Deadlines and exams can't be deleted this way; they are deleted when they have more marks for
+deletion than endorsements (see `POST /events/{id}/vote`).
+
+No request body is needed.
+
+#### Responses
+`200 OK`, returning the session as it was just before deletion, with `deleted` set to `true`
+```json
+{
+  "event": {...}
+}
+```
+`400 Bad Request` if the event is a deadline or exam, not a study session
+
+`403 Forbidden` if the user did not create the study session
+
+`410 Gone` if the specified event with `id` has already been deleted.
+
+`404 Not Found` if the specified `id` does not exist
 
 ---
 

@@ -129,7 +129,7 @@
   SharedCalendarModel. It enforces that only the user who created a study session may modify
   or delete it.
 * The controller resides only on the server. It is reached by the views over
-  `PATCH /api/events/{id}` and `DELETE /api/events/{id}` *(not yet in the API proposal)*.
+  `PATCH /api/events/{id}` and `DELETE /api/events/{id}`
 * UpdateController communicates with AddView, DayView and SharedCalendarModel:
   * AddView can ask UpdateController to update a given event's course, name and type-specific
     fields (`updateEvent(UserID, EventID, Course, String, TypeField)`).
