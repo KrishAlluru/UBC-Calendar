@@ -19,7 +19,8 @@
 
 * This view represents a detailed view of any given day, listing events on that day. For each
   event it shows the course code, name, type, applicable times and completion status, plus
-  the per-event actions (endorse, mark for deletion, mark completed, RSVP, modify).
+  the per-event actions (endorse, mark for deletion, mark completed, RSVP, modify, and delete for
+  the creator of a study session).
 * The view resides only on the client.
 * DayView communicates with MonthView, EventView, AddView, FilteredController,
   VoteController and UpdateController:
@@ -30,7 +31,8 @@
   * DayView can ask VoteController to record this user's endorsement, mark for deletion,
     RSVP, or removal of any of these on an event, and receives the event's new vote state back.
   * DayView can ask UpdateController to delete a study session this user created.
-  * DayView can ask AddView to open prefilled with an event's details, for the "modify" action.
+  * DayView can ask AddView to open prefilled with a deadline's or exam's details, for the
+    "modify" action. A study session is modified by deleting it and adding a new one.
   * DayView can ask EventView to open for one event, passing that event's id.
 
 ### EventView
@@ -38,7 +40,7 @@
 * This view represents a detailed view of any given event, including the event's type-specific
   fields: a deadline's link, an exam's location, or a study session's location or link. It
   shows the “unverified” marker and the warning dialog for links outside the verified
-  UBC-affiliated domains.
+  UBC-affiliated domains, checked on the client against a static list.
 * The view resides only on the client.
 * EventView communicates with DayView and GetController:
   * DayView can ask EventView to open for an event id.
@@ -50,13 +52,13 @@
 * This view represents the menu in charge of adding new crowdsourced events. It is also the
   dialog used by the “modify” action, prefilled with an existing event's details.
 * The view resides only on the client.
-* AddView communicates with ContributeController, UpdateController and DayView:
+* AddView communicates with ContributeController, VoteController and DayView:
   * AddView can ask ContributeController to store a new crowdsourced event with the given
     properties, so that it is visible to all viewers as described under conventions above.
   * ContributeController can tell AddView that validation failed, or that an identical event
     already exists and this user was recorded as endorsing it instead; AddView shows either
     outcome to the user.
-  * After a successful "modify", AddView can ask UpdateController to mark the original event
+  * After a successful "modify", AddView can ask VoteController to mark the original event
     for deletion by this user.
   * DayView can ask AddView to open prefilled with an existing event's details.
 
@@ -64,7 +66,8 @@
 
 * This view represents the menu in charge of selecting filters to filter events shown in
   MonthView: which courses, which event types, and whether events the user marked completed
-  are shown. It persists the selected filters in browser storage so they survive reloads.
+  are shown. Main.vue owns the applied filters and each user's completed events, and keeps both
+  in browser storage so they survive reloads; FilterView only edits a draft of the filters.
 * The view resides only on the client. It makes no request to the server; filters take effect
   by MonthView re-querying FilteredController.
 * FilterView communicates only with MonthView:
@@ -79,7 +82,8 @@
 * This controller manages user submissions and contributions from AddView; it handles incoming
   data when users add/edit and validates the inputs before saving them. Validation covers the
   course being one of the supported courses, the name/location/link length caps, the times
-  falling within the current academic session, end-at-time falling after start-at-time, and
+  falling within the current academic session (UBC Winter Session 2026, 8 September 2026 to
+  30 April 2027, as defined in ContributeController), end-at-time falling after start-at-time, and
   the per-user rate limit of 20 proposals per rolling 10-minute window.
 * It also detects a submission identical to an existing non-deleted event and records the
   submitting user as endorsing that event instead of creating a duplicate, and records the
@@ -133,26 +137,24 @@
 * UpdateController communicates with AddView, DayView and SharedCalendarModel:
   * AddView can ask UpdateController to update a given event's course, name and type-specific
     fields (`updateEvent(UserID, EventID, Course, String, TypeField)`).
-  * DayView can ask UpdateController to delete an event this user created
+  * DayView can ask UpdateController to delete a study session this user created
     (`deleteEvent(UserID, EventID)`).
-  * UpdateController can ask the model to update the information of a given event, and
-    receives the updated event back.
   * UpdateController can ask the model to delete a given event, and receives the deleted
     event back.
 
 ### VoteController
 
 * This controller records a user's endorsement, mark for deletion, or removal of either, on
-  one event, and returns the event's resulting score and its endorsed/deleted status. Study
+  one event, and returns the event's resulting score and its confirmed and deleted status. Study
   session RSVPs use this same path.
 * The controller resides only on the server. It is reached by DayView over
   `POST /api/events/{id}/vote`.
 * VoteController communicates with DayView and SharedCalendarModel:
   * DayView can ask VoteController to apply one user's vote on one event
     (`voteForEvent(UserID, EventID, Vote)`), where `Vote` is `UPVOTE` for an endorsement or
-    RSVP, `DOWNVOTE` for a mark for deletion, and `REMOVE` to withdraw this user's vote.
-  * VoteController answers with a `VoteRecord`: the event's new score, its endorsed flag
-    (named `confirmed` in the code and the API), its deleted flag, and this user's own vote.
+    RSVP, `DOWNVOTE` for a mark for deletion (refused for study sessions), and `REMOVE` to withdraw this user's vote.
+  * VoteController answers with a `VoteRecord`: the event's new score, its confirmed flag, its
+    deleted flag, and this user's own vote.
   * VoteController can ask SharedCalendarModel to record that vote and return that
     `VoteRecord`.
 
@@ -163,16 +165,14 @@
 * This model stores all the events that have ever been added to any course calendar,
   including the per-user endorsements and marks for deletion, and the marked-as-deleted flag
   that keeps deleted events in the database. It owns the threshold rules: an event becomes
-  endorsed at 3 or more net endorsements with an 80% or greater endorsement ratio, and
-  becomes deleted once marks for deletion are at least as many as endorsements.
+  confirmed at 3 or more net endorsements with an 80% or greater endorsement ratio, and
+  becomes deleted once marks for deletion outnumber endorsements.
 * This model resides on the server, backed by a SQL database so that events persist through
   downtime and deployment, and so that concurrent submissions are stored without loss.
 * This model communicates to ContributeController, UpdateController, GetController,
   VoteController, and FilteredController
   * ContributeController can ask the model to store a new event, which becomes visible to all
     viewers as described under conventions above.
-  * UpdateController can ask the model to update the information of a given event, which
-    becomes visible to all viewers in the same way.
   * UpdateController can ask the model to delete a given event, after which it is visible to
     no viewer.
   * GetController can ask the model for a single event by its id.

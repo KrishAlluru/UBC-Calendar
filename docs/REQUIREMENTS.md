@@ -3,6 +3,10 @@ Each requirement should be a single, precise, verifiable fact that must be true 
 requirement should have a unique identifier linked to a GitHub issue for tracking. Every requirement should use the
 word "shall"; if you can't structure a requirement to use this word its probably not a good requirement.
 
+This file is the source of truth for behaviour: what the app does and what the server checks. Request and
+response shapes live only in docs/API.md, and an issue's verification steps live only in its issue. When a
+pull request changes behaviour, it changes this file and the matching issue in the same pull request.
+
 See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-how-to-write-a-good-requirement/)
 
 #### Examples
@@ -18,6 +22,7 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 * ‘Time’ shall specify both a date and time uniquely.
 * ‘User’ refers to a unique browser, identified by a value stored in a cookie and sent in each header request.
 * ‘Votes’ refers to the amount of endorsements minus the amount of marks for deletion.
+* ‘Current academic session’ refers to September 8, 2026 to April 30, 2027 inclusive, in America/Vancouver.
 
 ### Visual Style
 * [#6](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/6) The app shall use a light mode theme with a background color of _______.
@@ -26,7 +31,7 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 * [#9](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/9) All touch interactive elements shall have a target area of at least 40x40px.
 * [#10](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/10) The app shall support devices with viewport widths as small as 380px without horizontal scrolling or overflow.
 * [#11](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/11) The app shall use the font family _________ with primary headings at size __px, secondary headings at size __px, and body text at size __px.
-* [#12](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/12) Endorsed, Complete and incomplete states shall never be conveyed by color exclusively.
+* [#12](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/12) Confirmed, complete and incomplete states shall never be conveyed by color exclusively.
 
 ### User Interaction
 
@@ -40,25 +45,25 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 #### Contributing
 * [#18](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/18) Upon attempting to contribute an event with fields exactly matching an existing non deleted event (matched after reducing to alphanumeric characters and casting to lowercase), a user shall instead be marked as endorsing the existing event.
 * [#19](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/19) Each deadline and exam in the day view shall display the “modify” action. It shall bring up the creation dialog with the event details prefilled in the editable fields. After the modified event is created, the original shall be marked for deletion by the user.
-* [#20](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/20) Only the user who created a study session shall see the option to modify or delete it.
+* [#20](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/20) Only the user who created a study session shall see the option to delete it; a study session shall be modified by deleting it and creating a new one.
 * [#21](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/21) Name, location, and link field lengths shall be capped at 35 characters, 100 characters, and 2048 characters respectively and shall be checked by the server.
-* [#22](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/22) Times shall fall within the current academic session and shall be checked by the server.
+* [#22](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/22) Times shall fall within the current academic session and shall be checked by the server. The current academic session is UBC Winter Session 2026: from 8 September 2026 at 00:00 (inclusive) to 1 May 2027 at 00:00 (exclusive), Vancouver time.
 * [#23](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/23) An event’s end-at-time shall fall after its start-at-time, where applicable, and shall be checked by the server.
 * [#24](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/24) Upon successful creation of an event, the creating user shall automatically be marked as endorsing that event.
 * [#25](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/25) An individual user shall be limited to at most 20 event proposals per rolling 10-minute window.
 * [#26](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/26) Each deadline or exam in the day view shall display the action to endorse it.
-* [#27](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/27) Each study session in the day view shall display the action to “RSVP”/attend it (which internally uses the same system as endorsements to display attendance).
+* [#27](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/27) Each study session in the day view shall display the action to “RSVP”/attend it (which internally uses the same system as endorsements to display attendance). Study sessions shall not accept marks for deletion.
 * [#28](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/28) Each deadline or exam in the day view shall display the action to mark it for deletion.
-* [#29](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/29) Each deadline in the day view shall display the action to mark it as personally completed.
+* [#29](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/29) Each deadline in the day view shall display the action to mark it as personally completed. Completion shall be stored only on the user’s device.
 * [#30](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/30) A user shall not have a given event endorsed and marked for deletion simultaneously; their most recent action shall take precedence.
 
 #### Viewing
 * [#31](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/31) The app shall load to the current month with all courses and event types displayed until the user customizes their filters.
 * [#32](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/32) The user shall be able to navigate between months.
 * [#33](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/33) The user shall be able to select a specific day and see all events on that day that pass their filters.
-* [#34](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/34) The day view shall display each event’s course code, name, type, applicable times, and their completion status.
+* [#34](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/34) The day view shall display each event’s course code, name, type and applicable times, and each deadline’s completion status.
 * [#35](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/35) The day view shall display each deadline’s link, exam’s location, or study-session’s location/link, when present.
-* [#36](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/36) Whenever a deadline or a study-session with an attached link is added, the link shall be checked against the list of verified UBC-affiliated domains below. If the linked site doesn’t belong to any of them, it shall display an “unverified” marker beside it. In the case a user attempts to follow such a link, they shall be prompted with a warning dialog.
+* [#36](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/36) Whenever a deadline or a study-session with an attached link is displayed, the client shall check the link against the list of verified UBC-affiliated domains below. If the linked site doesn’t belong to any of them, it shall display an “unverified” marker beside it. In the case a user attempts to follow such a link, they shall be prompted with a warning dialog.
    * \*.[ubc.ca](http://ubc.ca)
    * [ubc.ca1.qualtrics.com](http://ubc.ca1.qualtrics.com/)
    * us.prairielearn.com
@@ -67,11 +72,11 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
    * …
 
 #### Identification
-* [#37](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/37) On first visit, the client shall generate a random UUID as the user’s ID and store it in local storage.
+* [#37](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/37) On first visit, the server shall generate a random UUID as the user’s ID and send it to the client in an HttpOnly session cookie.
 * [#38](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/38) The user ID shall persist through reloads.
-* [#39](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/39) All requests to create, endorse, edit, or delete an event shall require passing the user’s ID.
+* [#39](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/39) All requests to create, endorse, edit, or delete an event shall be attributed to the user in the request’s session cookie; a request without a valid session cookie shall be issued a new user ID and then processed.
 * [#40](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/40) An event shall be ‘deleted’ (retained in database with marked-as-deleted flag set to true) when there are more requests for deletion than endorsements.
-* [#41](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/41) An event shall be marked as ‘endorsed’ when it has 3 or more endorsements than marks for deletion AND the ratio of endorsements / (marks for deletion + endorsements) is 80% or greater.
+* [#41](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/41) An event shall be marked as ‘confirmed’ when it has 3 or more endorsements than marks for deletion AND the ratio of endorsements / (marks for deletion + endorsements) is 80% or greater.
 
 ### Event Specification
 * [#42](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/42) All events shall either be of type deadline, exam, or study session.
@@ -98,7 +103,7 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 * [#59](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/59) The event database shall persist through downtime and deployment.
 * [#60](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/60) Concurrent submissions from multiple clients shall be stored without corruption or loss of data.
 * [#61](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/61) All user-submitted text shall be prepared to prevent SQL injection and shall be rendered for other users with escaped strings such that no user provided text may execute arbitrary code.
-* [#62](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/62) The server shall never send a user UUID to any client to prevent spoofing
+* [#62](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/62) The server shall never include a user ID in a response body, and shall send a user’s ID only to that user’s own browser in the session cookie.
 
 ### Voting
 * [#78](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/78) An individual user shall be limited to at most 20 votes per rolling 10-minute window.

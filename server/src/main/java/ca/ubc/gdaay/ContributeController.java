@@ -32,13 +32,19 @@ class ContributeController {
     /** The length of the rolling rate-limit window, in minutes. */
     static final int RATE_WINDOW_MINUTES = 10;
 
-    // TODO: the dates of the current academic session are not decided yet. These are
-    // placeholders for UBC Winter 2026 (Term 1 start to end of Term 2 exams) and should
-    // come from configuration so they don't need a code change every session.
-    /** The first instant of the current academic session (inclusive). */
+    /*
+     * The current academic session is UBC Winter Session 2026: from the first day of Term 1
+     * classes (Tuesday 8 September 2026) through the end of the Term 2 exam period (30 April
+     * 2027). Both bounds are midnight Vancouver time (PDT, UTC-7). Requirement #22,
+     * docs/API.md and docs/ARCHITECTURE.md use this same definition; update the constants
+     * and those docs together for each new session.
+     */
+    /** The first instant of the current academic session (inclusive): 8 Sep 2026, 00:00 Vancouver. */
     static final Instant SESSION_START = Instant.parse("2026-09-08T07:00:00Z");
-    /** The end of the current academic session (exclusive). */
+    /** The end of the current academic session (exclusive): 1 May 2027, 00:00 Vancouver. */
     static final Instant SESSION_END = Instant.parse("2027-05-01T07:00:00Z");
+
+
     /** Limits how many proposals each user may make. */
     private final RateLimiter rateLimiter;
     private final SharedCalendarModel model;
