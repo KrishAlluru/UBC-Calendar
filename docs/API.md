@@ -225,18 +225,15 @@ into another kind of event or the other way round
 ### DELETE /events/{id}
 Deletes the study session with the given `id`. Only the user who created it may delete it (#20).
 The event is kept in the database with `deleted` set to `true`, as votes do (#40). Deletion is
-permanent: the session no longer appears in `GET /events`, and `GET /events/{id}` answers `410 Gone`. Deadlines and exams can't be deleted this way; they are deleted when they have more marks for
+permanent: the session no longer appears in `GET /events`, and `GET /events/{id}` answers `410 Gone`.
+Deadlines and exams can't be deleted this way; they are deleted when they have more marks for
 deletion than endorsements (see `POST /events/{id}/vote`).
 
 No request body is needed.
 
 #### Responses
-`200 OK`, returning the session as it was just before deletion, with `deleted` set to `true`
-```json
-{
-  "event": {...}
-}
-```
+`204 No Content` if the study session was deleted. The response has no body.
+
 `400 Bad Request` if the event is a deadline or exam, not a study session
 
 `403 Forbidden` if the user did not create the study session

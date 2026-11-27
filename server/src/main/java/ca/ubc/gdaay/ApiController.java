@@ -193,15 +193,14 @@ class ApiController {
     /**
      * DELETE /api/events/{id}: lets the creator of a study session delete it (#20; see
      * {@link UpdateController#deleteEvent}). Deadlines and exams can't be deleted this way;
-     * they are deleted by marks for deletion. Returns the session as it was just before
-     * deletion, with {@code deleted} true.
+     * they are deleted by marks for deletion. Answers 204 No Content, with no body, once the
+     * session is deleted.
      */
     private void deleteEvent(Context ctx) throws SQLException {
         UserID user = user(ctx);
         EventID eid = parseId(ctx.pathParam("id"));
-        Event deleted;
         try {
-            deleted = updateController.deleteEvent(user, eid);
+            updateController.deleteEvent(user, eid);
         } catch (NoSuchElementException e) {
             ctx.status(HttpStatus.NOT_FOUND).json(Map.of("reason", e.getMessage()));
             return;
@@ -215,7 +214,7 @@ class ApiController {
         } catch (IllegalArgumentException e) {
             throw new BadRequestException(e.getMessage());   // not a study session
         }
-        ctx.json(Map.of("event", EventJson.from(deleted, user)));
+        ctx.status(HttpStatus.NO_CONTENT);
     }
 
     /**

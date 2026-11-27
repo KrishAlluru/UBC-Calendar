@@ -332,10 +332,8 @@ class ApiControllerTest {
 
         HttpResponse<String> response = send("DELETE", "/api/events/" + sessionId, null, alice);
 
-        assertEquals(200, response.statusCode());
-        JsonNode event = json(response).get("event");
-        assertEquals(sessionId, event.get("id").asInt());
-        assertTrue(event.get("deleted").asBoolean());
+        assertEquals(204, response.statusCode());
+        assertTrue(response.body().isEmpty());   // 204 No Content has no body
         // it is gone from every view afterwards
         assertEquals(410, send("GET", "/api/events/" + sessionId, null, alice).statusCode());
         assertEquals(0, json(send("GET", "/api/events", null, alice)).get("events").size());
@@ -374,7 +372,7 @@ class ApiControllerTest {
     void deletingTwiceGives410() throws Exception {
         HttpResponse<String> created = send("POST", "/api/events", studySession("Review", "IKB"), null);
         String alice = sessionCookie(created).orElseThrow();
-        assertEquals(200, send("DELETE", "/api/events/" + id(created), null, alice).statusCode());
+        assertEquals(204, send("DELETE", "/api/events/" + id(created), null, alice).statusCode());
         assertEquals(410, send("DELETE", "/api/events/" + id(created), null, alice).statusCode());
     }
 
