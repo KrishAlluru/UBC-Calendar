@@ -79,7 +79,8 @@
 * This controller manages user submissions and contributions from AddView; it handles incoming
   data when users add/edit and validates the inputs before saving them. Validation covers the
   course being one of the supported courses, the name/location/link length caps, the times
-  falling within the current academic session, end-at-time falling after start-at-time, and
+  falling within the current academic session (UBC Winter Session 2026, 8 September 2026 to
+  30 April 2027, as defined in ContributeController), end-at-time falling after start-at-time, and
   the per-user rate limit of 20 proposals per rolling 10-minute window.
 * It also detects a submission identical to an existing non-deleted event and records the
   submitting user as endorsing that event instead of creating a duplicate, and records the
