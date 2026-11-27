@@ -130,14 +130,15 @@ not required and are ignored if present. Upon successful creation, this returns 
   "event": {...}
 }
 ```
-`400 Bad Request` if the event is malformed or fails validation
-
-`409 Conflict` if a matching event already exists, returning the existing event
+`200 OK` if a matching non-deleted event already exists. No new event is stored; the user is
+recorded as endorsing the existing event instead, and it is returned with that endorsement. The client
+can use this status to tell the user the event already existed.
 ```json
 {
   "event": {...}
 }
 ```
+`400 Bad Request` if the event is malformed or fails validation
 `429 Too Many Requests` if the user exceeds rate limits
 
 ---
