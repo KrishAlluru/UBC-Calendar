@@ -51,9 +51,6 @@ const displayDate = computed( () => {
   })
 })
 
-function close() {
-  emit('close')
-}
 </script>
 
 <template>
@@ -74,7 +71,7 @@ function close() {
       </li>
     </ul>
 
-    <button type="button" @click="close">Close</button>
+    <button type="button" @click="emit('close')">Close</button>
   </section>
 </template>
 

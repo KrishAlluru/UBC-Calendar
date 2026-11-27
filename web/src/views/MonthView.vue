@@ -1,55 +1,104 @@
 <script setup>
+import { ref, reactive } from "vue"
+import { Filter, Plus } from "lucide-vue-next"
+
+import Calendar from "./Calendar.vue"
+import DayView from "./DayView.vue";
+import OverlayPanel from "./OverlayPanel.vue";
+import AddView from "./AddView.vue";
+import FilterView from "./FilterView.vue"
+
 // A day supplied by the parent has a date, a display label, and its events.
 // The parent/controller is responsible for calculating which days to show.
 const props = defineProps({
-  monthLabel: {
-    type: String,
+  courses: {
+    type: Array,
     required: true
   },
-  days: {
+  events: {
     type: Array,
-    default: () => []
+    required: true
   }
 })
 
+const dayPanel = reactive({
+  isOpen: false,
+  date: "",
+  events: []
+})
 
-const emit = defineEmits(["select-day", "select-filter", "select-add"])
+const addOpen = ref(false)
+const filterOpen = ref(false)
 
-
-function openDayView(day) {
-  emit("select-day", day.date)
+function openDayView(date) {
+  dayPanel.date = date
+  dayPanel.isOpen = true
+  dayPanel.events = props.events.filter( (e) => e.date === date )
 }
 function openFilterView() {
-  emit("select-filter")
+  filterOpen.value = true
 }
 function openAddView() {
-    emit("select-add")
+  addOpen.value = true
 }
 </script>
 
+
 <template>
-  <button .filterButton @click="openFilterView">
-    <!-- Filter Icon -->
-  </button>
-  <button .AddButton @click="openAddView">
-    <!-- Add Icon -->
-  </button>
+  <div class="top-bar">
+    <button class="top-bar-button" @click="openFilterView" aria-label="Filter button">
+      <Filter/>
+    </button>
+    <button class="top-bar-button" @click="openAddView" aria-label="Add item button">
+      <Plus/>
+    </button>
+  </div>
 
   <section aria-label="Course calendar">
-    <h1>{{ props.monthLabel }}</h1>
+    <Calendar @day-clicked = "openDayView" :events="props.events"/>
 
-    <ol>
-      <li v-for="day in props.days" :key="day.date">
-        <button type="button" @click="openDayView(day)">
-          {{ day.label }}
-        </button>
+    <OverlayPanel v-if="dayPanel.isOpen || addOpen || filterOpen">
+      <DayView v-if="dayPanel.isOpen"
+        @close="dayPanel.isOpen = false"
+        :date="dayPanel.date"
+        :events="dayPanel.events"
+      />
 
-        <ul>
-          <li v-for="event in day.events" :key="event.id">
-            <p>{{ event.name }} - {{ event.course }}</p>
-          </li>
-        </ul>
-      </li>
-    </ol>
+      <AddView v-if="addOpen"
+        :courses="props.courses"
+        @cancel="addOpen = false"
+        @submit="addOpen = false"
+      />
+      <FilterView v-if="filterOpen"
+        :courses="props.courses"
+        @cancel="filterOpen = false"
+        @apply-filters="filterOpen = false"
+      />
+    </OverlayPanel>
   </section>
 </template>
+
+<style>
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 5px;
+}
+.top-bar-button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.2s ease;
+}
+
+.top-bar-button:hover {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+</style>
