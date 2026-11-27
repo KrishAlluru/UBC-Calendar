@@ -1,5 +1,6 @@
 package ca.ubc.gdaay;
 
+import java.util.UUID;
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
