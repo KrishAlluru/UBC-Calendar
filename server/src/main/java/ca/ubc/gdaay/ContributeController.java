@@ -130,14 +130,57 @@ class ContributeController {
     }
 
     /**
+     * Replaces a deadline or exam with a corrected version on behalf of {@code uid} (#19):
+     * the corrected event is proposed as {@link #addEvent} would propose it, and
+     * {@code uid}'s vote on the original becomes a mark for deletion. See
+     * {@link SharedCalendarModel#replaceEvent} for what happens to the original.
+     *
+     * <p>The corrected event must pass every check of {@link #addEvent}, and the call
+     * counts as one proposal toward {@code uid}'s rate limit. A rejected call does not
+     * count and changes nothing.
+     *
+     * @param uid        the user making the correction
+     * @param eid        the deadline or exam being corrected
+     * @param course     the corrected course
+     * @param name       the corrected name
+     * @param typeFields the corrected details; must be a deadline or exam
+     * @return the corrected event, with {@code created} true if it is new, or false if it
+     *         matched an existing event, which {@code uid} now endorses
+     * @throws java.util.NoSuchElementException if no event has ever had id {@code eid}
+     * @throws EventDeletedException    if the original has been deleted
+     * @throws IllegalArgumentException if the original or typeFields is a study session, or
+     *                                  if the corrected event fails a check of
+     *                                  {@link #addEvent}
+     * @throws IllegalStateException    if {@code uid} has reached the rate limit
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be read or written
+     */
+    public Contribution replaceEvent(UserID uid, EventID eid, Course course, String name, TypeField typeFields)
+            throws SQLException, EventDeletedException {
+        Objects.requireNonNull(uid, "uid");
+        Objects.requireNonNull(eid, "eid");
+        validateWithinSession(Objects.requireNonNull(typeFields, "typeFields"));
+        Instant reserved = rateLimiter.reserve(uid);   // the time recorded for this proposal
+        try {
+            return model.replaceEvent(uid, eid, course, name, typeFields);
+        } catch (SQLException | EventDeletedException | RuntimeException e) {
+            rateLimiter.release(uid, reserved);   // a rejected correction doesn't count
+            throw e;
+        }
+    }
+
+    /**
      * Checks that every time in {@code typeFields} (due time, start time, and end time if
      * present) is within the current academic session.
      *
      * @param typeFields the type-specific details to check
+     * <p>Package-private so UpdateController applies the same check when a study session
+     * is changed.
+     *
      * @throws IllegalArgumentException if any time is before {@link #SESSION_START} or at
      *                                  or after {@link #SESSION_END}
      */
-    private static void validateWithinSession(TypeField typeFields) {
+    static void validateWithinSession(TypeField typeFields) {
         switch (typeFields) {
             case TypeField.Deadline d -> validateTime("due time", d.dueAt());
             case TypeField.Exam e -> {

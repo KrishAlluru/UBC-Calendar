@@ -205,7 +205,9 @@ class FilteredControllerTest {
     void deletedEventsAreExcluded() throws Exception {
         Event kept = addDeadline("MP1", Course.CPEN221, T10);
         Event gone = addDeadline("MP2", Course.CPEN221, T11);
-        model.deleteEvent(ALICE, gone.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(901), gone.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(902), gone.eid(), Vote.DOWNVOTE);
         assertEquals(ids(kept), ids(controller.getEvents(EventQuery.all())));
     }
 
@@ -282,7 +284,9 @@ class FilteredControllerTest {
         Event e = addDeadline("MP1", Course.CPEN221, T10);
         List<Event> before = controller.getEvents(EventQuery.all());
 
-        model.deleteEvent(ALICE, e.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(901), e.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(902), e.eid(), Vote.DOWNVOTE);
         addDeadline("MP2", Course.CPEN221, T11);
 
         // The earlier result is unchanged by later changes to the database...
