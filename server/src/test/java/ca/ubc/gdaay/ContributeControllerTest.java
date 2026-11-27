@@ -16,17 +16,20 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests ContributeController.addEvent against a real SQLite file.
+ * Tests ContributeController.addEvent and replaceEvent against a real SQLite file.
  *
  * Testing strategy (each line partitions the inputs or state; every part is covered):
  *   arguments:      each argument null; each of the 4 kinds of TypeField
@@ -45,11 +48,15 @@ import org.junit.jupiter.api.io.TempDir;
  *                   window expiry at exactly 10 minutes vs just under; rejected
  *                   submissions don't count; duplicates do count; concurrent proposals
  *   rejection:      nothing is stored when a submission is rejected
+ *   replaceEvent:   counts toward the rate limit; blocked at the limit (original not
+ *                   marked); rejected replacements don't count; a time outside the session
+ *                   is rejected. What a replacement does to the events is tested in
+ *                   SharedCalendarModelTest and UpdateControllerTest.
  */
 class ContributeControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     /** Inside the current academic session. */
     private static final Instant NOV_20 = Instant.parse("2026-11-21T06:59:00Z");
@@ -117,7 +124,7 @@ class ContributeControllerTest {
     }
 
     private Event propose(UserID who, String name) throws SQLException {
-        return controller.addEvent(who, Course.CPEN221, name, deadline(NOV_20));
+        return controller.addEvent(who, Course.CPEN221, name, deadline(NOV_20)).event();
     }
 
     /** All non-deleted events in the database. */
@@ -158,7 +165,7 @@ class ContributeControllerTest {
                 new TypeField.OnlineStudySession(NOV_20, NOV_21, url("https://zoom.us/j/1")),
                 new TypeField.InPersonStudySession(NOV_20, null, "IKB"));
         for (TypeField tf : kinds) {
-            Event e = controller.addEvent(ALICE, Course.CPEN221, "Event", tf);
+            Event e = controller.addEvent(ALICE, Course.CPEN221, "Event", tf).event();
             assertEquals(tf, e.typeField());
             assertEquals(e.typeField(), model.getEvent(e.eid()).typeField());
         }
@@ -239,14 +246,14 @@ class ContributeControllerTest {
     void missingExamLocationIsAllowed() throws SQLException {
         // An exam's location is optional: null means "no location", unlike "".
         Event e = controller.addEvent(ALICE, Course.CPEN221, "Midterm",
-                new TypeField.Exam(NOV_20, null, null));
+                new TypeField.Exam(NOV_20, null, null)).event();
         assertEquals(null, ((TypeField.Exam) model.getEvent(e.eid()).typeField()).location());
     }
 
     @Test
     void missingDeadlineLinkIsAllowed() throws SQLException {
         // A deadline's link is optional.
-        Event e = controller.addEvent(ALICE, Course.CPEN221, "MP1", new TypeField.Deadline(NOV_20, null));
+        Event e = controller.addEvent(ALICE, Course.CPEN221, "MP1", new TypeField.Deadline(NOV_20, null)).event();
         assertEquals(null, ((TypeField.Deadline) model.getEvent(e.eid()).typeField()).link());
     }
 
@@ -308,6 +315,65 @@ class ContributeControllerTest {
     // ---------- duplicates ----------
 
     @Test
+    void newEventIsReportedAsCreated() throws SQLException {
+        Contribution c = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertTrue(c.created());
+        assertEquals("MP1", c.event().name());
+    }
+
+    @Test
+    void duplicateByAnotherUserIsReportedAsNotCreated() throws SQLException {
+        Event original = propose(ALICE, "MP1");
+        Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertFalse(c.created());
+        assertEquals(original.eid(), c.event().eid());
+        assertEquals(Vote.UPVOTE, c.event().votes().get(BOB));
+    }
+
+    @Test
+    void resubmittingYourOwnEventIsReportedAsNotCreated() throws SQLException {
+        Event original = propose(ALICE, "MP1");
+        Contribution c = controller.addEvent(ALICE, Course.CPEN221, "mp-1", deadline(NOV_20));
+        assertFalse(c.created());
+        assertEquals(original.eid(), c.event().eid());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), c.event().votes());   // not counted twice
+    }
+
+    @Test
+    void resubmittingADeletedEventIsReportedAsCreated() throws Exception {
+        Event old = propose(ALICE, "MP1");
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(new UUID(0, 901)), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), old.eid(), Vote.DOWNVOTE);
+        Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
+        assertTrue(c.created());
+        assertNotEquals(old.eid(), c.event().eid());
+    }
+
+    @Test
+    void concurrentIdenticalSubmissionsReportExactlyOneCreated() throws Exception {
+        int users = 10;
+        ExecutorService pool = Executors.newFixedThreadPool(users);
+        try {
+            List<Future<Contribution>> results = new ArrayList<>();
+            for (int i = 0; i < users; i++) {
+                UserID who = new UserID(new UUID(0, 100 + i));
+                results.add(pool.submit(() -> controller.addEvent(who, Course.CPEN221, "MP1", deadline(NOV_20))));
+            }
+            int created = 0;
+            for (Future<Contribution> result : results) {
+                if (result.get().created()) {
+                    created++;
+                }
+            }
+            assertEquals(1, created);
+            assertEquals(1, storedEvents().size());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void duplicateIsEndorsedInsteadOfStored() throws SQLException {
         Event original = propose(ALICE, "MP1");
         Event again = propose(BOB, "MP1");
@@ -325,19 +391,67 @@ class ContributeControllerTest {
 
     @Test
     void sameSubmissionAtDifferentTimeIsNotADuplicate() throws SQLException {
-        Event a = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20));
-        Event b = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_21));
+        Event a = controller.addEvent(ALICE, Course.CPEN221, "MP1", deadline(NOV_20)).event();
+        Event b = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_21)).event();
         assertNotEquals(a.eid(), b.eid());
         assertEquals(2, storedEvents().size());
     }
 
     @Test
-    void duplicateOfDeletedEventCreatesNewEvent() throws SQLException {
+    void duplicateOfDeletedEventCreatesNewEvent() throws Exception {
         Event old = propose(ALICE, "MP1");
-        model.deleteEvent(ALICE, old.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(new UUID(0, 901)), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), old.eid(), Vote.DOWNVOTE);
         Event fresh = propose(BOB, "MP1");
         assertNotEquals(old.eid(), fresh.eid());
         assertEquals(BOB, fresh.creator());
+    }
+
+    // ---------- replaceEvent ----------
+
+    @Test
+    void replacementsCountTowardTheRateLimit() throws Exception {
+        Event original = propose(BOB, "MP1");
+        for (int i = 0; i < ContributeController.MAX_PROPOSALS; i++) {
+            controller.replaceEvent(ALICE, original.eid(), Course.CPEN221, "MP1 v" + i, deadline(NOV_21));
+        }
+        assertThrows(IllegalStateException.class, () -> propose(ALICE, "One too many"));
+    }
+
+    @Test
+    void replacementAtTheRateLimitIsRejectedAndMarksNothing() throws Exception {
+        Event original = propose(BOB, "MP1");
+        proposeMany(ALICE, ContributeController.MAX_PROPOSALS, "E");
+
+        assertThrows(IllegalStateException.class, () -> controller.replaceEvent(ALICE, original.eid(),
+                Course.CPEN221, "MP1 fixed", deadline(NOV_21)));
+
+        assertEquals(1, model.getEvent(original.eid()).votes().size()); // only Bob's endorsement
+        assertEquals(ContributeController.MAX_PROPOSALS + 1, storedEvents().size());
+    }
+
+    @Test
+    void rejectedReplacementsDoNotCount() throws Exception {
+        Event original = propose(BOB, "MP1");
+        for (int i = 0; i < ContributeController.MAX_PROPOSALS; i++) {
+            assertThrows(java.util.NoSuchElementException.class, () -> controller.replaceEvent(ALICE,
+                    new EventID(999), Course.CPEN221, "MP1", deadline(NOV_21)));
+            assertThrows(IllegalArgumentException.class, () -> controller.replaceEvent(ALICE,
+                    original.eid(), Course.CPEN221, "", deadline(NOV_21)));
+        }
+        assertDoesNotThrow(() -> proposeMany(ALICE, ContributeController.MAX_PROPOSALS, "E"));
+    }
+
+    @Test
+    void replacementOutsideTheSessionIsRejected() throws Exception {
+        Event original = propose(BOB, "MP1");
+
+        assertThrows(IllegalArgumentException.class, () -> controller.replaceEvent(ALICE, original.eid(),
+                Course.CPEN221, "MP1", deadline(ContributeController.SESSION_END)));
+
+        assertEquals(1, storedEvents().size());
+        assertEquals(1, model.getEvent(original.eid()).votes().size());
     }
 
     // ---------- rate limit ----------

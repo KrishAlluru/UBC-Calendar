@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class FilteredControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     private static final Instant T10 = Instant.parse("2026-12-01T10:00:00Z");
     private static final Instant T11 = Instant.parse("2026-12-01T11:00:00Z");
@@ -205,7 +206,9 @@ class FilteredControllerTest {
     void deletedEventsAreExcluded() throws Exception {
         Event kept = addDeadline("MP1", Course.CPEN221, T10);
         Event gone = addDeadline("MP2", Course.CPEN221, T11);
-        model.deleteEvent(ALICE, gone.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(new UUID(0, 901)), gone.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), gone.eid(), Vote.DOWNVOTE);
         assertEquals(ids(kept), ids(controller.getEvents(EventQuery.all())));
     }
 
@@ -282,7 +285,9 @@ class FilteredControllerTest {
         Event e = addDeadline("MP1", Course.CPEN221, T10);
         List<Event> before = controller.getEvents(EventQuery.all());
 
-        model.deleteEvent(ALICE, e.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(new UUID(0, 901)), e.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), e.eid(), Vote.DOWNVOTE);
         addDeadline("MP2", Course.CPEN221, T11);
 
         // The earlier result is unchanged by later changes to the database...

@@ -11,23 +11,43 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.UUID;
 
 import javax.sql.DataSource;
 
 /**
  * The shared calendar, backed by a SQL database. Create one instance at startup
  * and pass it to every controller so they all share the same data.
- * Thread safety: each method gets its own connection from the DataSource, so
- * the DataSource should be a connection pool (or otherwise safe to use from
- * many threads).
+ *
+ * <p>Thread safety: safe to use from many threads at once. Each method gets its own
+ * connection from the DataSource, which opens a new connection on every call. Every
+ * method that writes does all of its reading and writing in one transaction, and the
+ * database is opened with IMMEDIATE transactions (see {@link Database#open}), so
+ * writers take turns and concurrent requests never see or leave behind half-finished
+ * changes.
  */
 class SharedCalendarModel {
-    /**
+    /*
      * Representation invariant:
-     * 
+     *   db != null, and db was returned by Database.open, so the events and votes
+     *   tables exist with the schema created there.
+     *   (The schema itself enforces that every vote refers to an existing event and
+     *   that each user has at most one vote per event.)
+     *
      * Abstraction function:
-     * 
+     *   AF(db) = the calendar whose events are the rows of db's events table. Each row
+     *            is one event, with the id, creator, course, name and type-specific
+     *            details stored in its columns; its votes are the rows of the votes
+     *            table with that event's id; it is deleted iff its deleted column is 1.
+     *            Only events that are not deleted are shown to users.
+     *
+     * Safety from rep exposure:
+     *   db is private and final and never returned. Every Event returned is a new,
+     *   immutable object built from the database, so it does not change when the
+     *   database does, and nothing done to it can change the stored calendar.
      */
     private final DataSource db;
 
@@ -70,15 +90,37 @@ class SharedCalendarModel {
      * @throws SQLException             if the database cannot be written
      */
     public Event addEvent(UserID uid, Course course, String name, TypeField typeFields) throws SQLException {
+        return addOrEndorseEvent(uid, course, name, typeFields).event();
+    }
+
+    /**
+     * Does exactly what {@link #addEvent} does, and also reports whether a new event was
+     * stored or an existing duplicate was endorsed. The two cases are told apart inside
+     * the same transaction as the insert, so the answer is always right even when
+     * identical submissions arrive at the same time.
+     *
+     * @param uid        the user creating the event
+     * @param course     the event's course
+     * @param name       the event's name; see {@link #addEvent}
+     * @param typeFields the event's type-specific details; see {@link #addEvent}
+     * @return the stored event, with {@code created} true if it is new, or false if the
+     *         submission was a duplicate and {@code uid}'s endorsement was recorded on the
+     *         existing event
+     * @throws IllegalArgumentException as for {@link #addEvent}; nothing is stored
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be written
+     */
+    public Contribution addOrEndorseEvent(UserID uid, Course course, String name, TypeField typeFields)
+            throws SQLException {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(course, "course");
         Objects.requireNonNull(name, "name");
         try (Connection connection = db.getConnection()) {
             connection.setAutoCommit(false);
             try {
-                Event event = addEvent(connection, uid, course, name, typeFields);
+                Contribution result = addEvent(connection, uid, course, name, typeFields);
                 connection.commit();
-                return event;
+                return result;
             } catch (SQLException | RuntimeException e) {
                 connection.rollback();
                 throw e;
@@ -91,14 +133,14 @@ class SharedCalendarModel {
      * or endorses an existing duplicate instead. Does not commit or roll back: the
      * caller owns the transaction and must roll back if this throws.
      */
-    private static Event addEvent(Connection connection, UserID uid, Course course, String name, TypeField typeFields)
+    private static Contribution addEvent(Connection connection, UserID uid, Course course, String name, TypeField typeFields)
             throws SQLException {
         Row row = Row.toRow(Objects.requireNonNull(typeFields, "typeFields"));
 
         EventID duplicate = findDuplicate(connection, course, name, row);
         if (duplicate != null) {
             setVote(connection, duplicate, uid, Vote.UPVOTE);
-            return getEvent(connection, duplicate);
+            return new Contribution(getEvent(connection, duplicate), false);
         }
 
         int id;
@@ -109,7 +151,7 @@ class SharedCalendarModel {
             insert.setString(1, row.type());
             insert.setString(2, course.name());
             insert.setString(3, name);
-            insert.setInt(4, uid.uid());
+            insert.setString(4, uid.uid().toString());
             insert.setLong(5, row.start().getEpochSecond());
             if (row.end() == null) {
                 insert.setNull(6, Types.INTEGER);
@@ -132,12 +174,12 @@ class SharedCalendarModel {
         try (PreparedStatement endorse = connection.prepareStatement("""
                 INSERT INTO votes (event_id, user_id, value) VALUES (?, ?, ?)""")) {
             endorse.setInt(1, id);
-            endorse.setInt(2, uid.uid());
+            endorse.setString(2, uid.uid().toString());
             endorse.setInt(3, Vote.UPVOTE.getValue());
             endorse.executeUpdate();
         }
 
-        return event;
+        return new Contribution(event, true);
     }
 
     /**
@@ -189,53 +231,65 @@ class SharedCalendarModel {
                 INSERT INTO votes (event_id, user_id, value) VALUES (?, ?, ?)
                 ON CONFLICT (event_id, user_id) DO UPDATE SET value = excluded.value""")) {
             upsert.setInt(1, eid.eid());
-            upsert.setInt(2, uid.uid());
+            upsert.setString(2, uid.uid().toString());
             upsert.setInt(3, vote.getValue());
             upsert.executeUpdate();
         }
     }
 
     /**
-     * Replaces an event's course, name and type-specific details. Its id, creator
-     * and votes stay the same.
+     * Replaces a study session's course, name and details. Only the user who created
+     * the session may change it, and only study sessions can be changed (#20): deadlines
+     * and exams are shared facts, so they are corrected by voting instead. The event's id,
+     * creator and votes (including RSVPs) stay the same.
      *
-     * @param uid        the user asking to change the event
-     * @param eid        the event to change
+     * <p>The checks and the change happen in one transaction, so the event cannot be
+     * deleted or changed by someone else between the checks and the write.
+     *
+     * @param uid        the user asking to change the event; must be its creator
+     * @param eid        the event to change; must be a study session that is not deleted
      * @param course     the new course
      * @param name       the new name, 1 to {@value Event#MAX_NAME_LENGTH} characters
-     * @param typeFields the new type-specific details; any location must be at most
-     *                   {@value Event#MAX_LOCATION_LENGTH} characters and any link at most
-     *                   {@value Event#MAX_LINK_LENGTH} characters
-     * @return the event as it is after the change, or null if no event has that id
-     *         or it is deleted; nothing is changed in that case
-     * @throws IllegalArgumentException if name is empty or longer than
-     *                                  {@value Event#MAX_NAME_LENGTH} characters, if a
-     *                                  location in typeFields is longer than
-     *                                  {@value Event#MAX_LOCATION_LENGTH} characters, or if
-     *                                  a link in typeFields is longer than
-     *                                  {@value Event#MAX_LINK_LENGTH} characters; nothing
-     *                                  is changed in that case
+     * @param typeFields the new details; must be a {@link TypeField.StudySession} (online
+     *                   or in person, so a session may switch between the two). Any
+     *                   location must be at most {@value Event#MAX_LOCATION_LENGTH}
+     *                   characters and any link at most {@value Event#MAX_LINK_LENGTH}
+     *                   characters
+     * @return the event as it is after the change
+     * @throws NoSuchElementException   if no event has ever had id {@code eid}
+     * @throws EventDeletedException    if the event has been deleted
+     * @throws IllegalArgumentException if the event is not a study session, if typeFields
+     *                                  is not a study session, if name is empty or longer
+     *                                  than {@value Event#MAX_NAME_LENGTH} characters, or if
+     *                                  a location or link in typeFields is too long
+     * @throws NotCreatorException      if {@code uid} did not create the event
      * @throws NullPointerException     if any argument is null
      * @throws SQLException             if the database cannot be written
+     *
+     * <p>If anything is thrown, nothing is changed.
      */
     public Event updateEvent(UserID uid, EventID eid, Course course, String name, TypeField typeFields)
-            throws SQLException {
+            throws SQLException, EventDeletedException, NotCreatorException {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(eid, "eid");
         Objects.requireNonNull(course, "course");
         Objects.requireNonNull(name, "name");
-        Row row = Row.toRow(Objects.requireNonNull(typeFields, "typeFields"));
-        // TODO for later: allow only the creator and only on study sessions
+        Objects.requireNonNull(typeFields, "typeFields");
+        if (!(typeFields instanceof TypeField.StudySession)) {
+            throw new IllegalArgumentException("a study session can only be changed into another study session");
+        }
+        Row row = Row.toRow(typeFields);
 
         try (Connection connection = db.getConnection()) {
             connection.setAutoCommit(false);
             try {
+                requireEditableBy(connection, uid, eid);
                 Event updated;
                 try (PreparedStatement update = connection.prepareStatement("""
                         UPDATE events
                         SET type = ?, course = ?, name = ?, start_at = ?, end_at = ?,
                             location = ?, link = ?
-                        WHERE id = ? AND deleted = 0
+                        WHERE id = ?
                         RETURNING *""")) {
                     update.setString(1, row.type());
                     update.setString(2, course.name());
@@ -250,14 +304,100 @@ class SharedCalendarModel {
                     update.setString(7, row.link());
                     update.setInt(8, eid.eid());
                     try (ResultSet rows = update.executeQuery()) {
-                        // Building the Event checks the new name; if it's invalid this
-                        // throws and the rollback below undoes the update.
-                        updated = rows.next() ? readEvent(connection, rows) : null;
+                        // The row exists: requireEditableBy just found it, and this
+                        // transaction holds the write lock. Building the Event checks the
+                        // new name; if it's invalid this throws and the rollback below
+                        // undoes the update.
+                        rows.next();
+                        updated = readEvent(connection, rows);
                     }
                 }
                 connection.commit();
                 return updated;
-            } catch (SQLException | RuntimeException e) {
+            } catch (SQLException | EventDeletedException | NotCreatorException | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * Replaces a deadline or exam with a corrected version (#19). Deadlines and exams are
+     * shared, so they are never changed in place: the corrected event is added exactly as
+     * {@link #addOrEndorseEvent} would add it, and {@code uid}'s vote on the original
+     * becomes a mark for deletion. The original is deleted if it then has more marks than
+     * endorsements (#40); otherwise it stays until other users agree.
+     *
+     * <p>Any user may replace a deadline or exam, including its creator, whose automatic
+     * endorsement of the original becomes a mark. This is the only way a creator can vote
+     * against their own event.
+     *
+     * <p>If the corrected event is identical to the original (nothing was changed), the
+     * original is returned with {@code uid}'s endorsement and is not marked.
+     *
+     * <p>Everything happens in one transaction: either the corrected event is stored and
+     * the original is marked, or nothing is changed.
+     *
+     * @param uid        the user making the correction
+     * @param eid        the deadline or exam being corrected
+     * @param course     the corrected course
+     * @param name       the corrected name; see {@link #addEvent}
+     * @param typeFields the corrected details; must be a deadline or exam (either one, so a
+     *                   wrong kind can be fixed), not a study session; see {@link #addEvent}
+     * @return the corrected event, with {@code created} true if it is new, or false if it
+     *         matched an existing event, which {@code uid} now endorses
+     * @throws NoSuchElementException   if no event has ever had id {@code eid}
+     * @throws EventDeletedException    if the original has been deleted
+     * @throws IllegalArgumentException if the original or typeFields is a study session, or
+     *                                  if the corrected event fails a check of
+     *                                  {@link #addEvent}
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be read or written
+     *
+     * <p>If anything is thrown, nothing is changed.
+     */
+    public Contribution replaceEvent(UserID uid, EventID eid, Course course, String name, TypeField typeFields)
+            throws SQLException, EventDeletedException {
+        Objects.requireNonNull(uid, "uid");
+        Objects.requireNonNull(eid, "eid");
+        Objects.requireNonNull(course, "course");
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(typeFields, "typeFields");
+        if (typeFields instanceof TypeField.StudySession) {
+            throw new IllegalArgumentException("a deadline or exam can't be replaced with a study session");
+        }
+
+        try (Connection connection = db.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                Event original = getEvent(connection, eid);
+                if (original == null) {
+                    throw new NoSuchElementException("no event with id " + eid.eid());
+                }
+                if (original.deleted()) {
+                    throw new EventDeletedException(eid);
+                }
+                if (original.typeField() instanceof TypeField.StudySession) {
+                    throw new IllegalArgumentException("study sessions are changed in place, not replaced");
+                }
+
+                Contribution corrected = addEvent(connection, uid, course, name, typeFields);
+
+                // If the "correction" is the original itself, uid has just endorsed it, so
+                // marking it would undo that.
+                if (!corrected.event().eid().equals(eid)) {
+                    // Written directly, not through addVote, so the creator can mark their
+                    // own event here.
+                    setVote(connection, eid, uid, Vote.DOWNVOTE);
+                    Map<UserID, Vote> votes = new HashMap<>(original.votes());
+                    votes.put(uid, Vote.DOWNVOTE);
+                    if (Event.meetsDeletionRule(votes)) {
+                        markDeleted(connection, eid);
+                    }
+                }
+                connection.commit();
+                return corrected;
+            } catch (SQLException | EventDeletedException | RuntimeException e) {
                 connection.rollback();
                 throw e;
             }
@@ -308,64 +448,225 @@ class SharedCalendarModel {
     }
 
     /**
-     * Marks an event as deleted. Deletion is permanent: the event no longer appears
-     * in getEvent or returnFilteredEvents.
+     * Deletes a study session. Only the user who created the session may delete it, and
+     * only study sessions can be deleted this way (#20): deadlines and exams are deleted
+     * by the community, when marks for deletion outnumber endorsements (#40).
      *
-     * @param uid the user asking to delete the event
-     * @param eid the event to delete
-     * @return the event that was deleted, as it was just before deletion (but now
-     *         with a deletion flag), or null if no event has that id or it was
-     *         already deleted
-     * @throws NullPointerException if uid or eid is null
-     * @throws SQLException         if the database cannot be written
+     * <p>Deletion is permanent: the event no longer appears in returnFilteredEvents and
+     * takes no more votes. getEvent still returns it, marked as deleted.
+     *
+     * <p>The checks and the deletion happen in one transaction, so the event cannot be
+     * changed or deleted by someone else between the checks and the write.
+     *
+     * @param uid the user asking to delete the event; must be its creator
+     * @param eid the event to delete; must be a study session that is not deleted
+     * @return the event as it was just before deletion, with its votes, but with
+     *         {@link Event#deleted()} true
+     * @throws NoSuchElementException   if no event has ever had id {@code eid}
+     * @throws EventDeletedException    if the event was already deleted
+     * @throws IllegalArgumentException if the event is not a study session
+     * @throws NotCreatorException      if {@code uid} did not create the event
+     * @throws NullPointerException     if uid or eid is null
+     * @throws SQLException             if the database cannot be written
+     *
+     * <p>If anything is thrown, nothing is changed.
      */
-    public Event deleteEvent(UserID uid, EventID eid) throws SQLException {
+    public Event deleteEvent(UserID uid, EventID eid)
+            throws SQLException, EventDeletedException, NotCreatorException {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(eid, "eid");
-        // TODO future milestone: only let the creator delete and only study sessions
 
-        try (Connection connection = db.getConnection();
-                PreparedStatement update = connection.prepareStatement(
-                        "UPDATE events SET deleted = 1 WHERE id = ? AND deleted = 0 RETURNING *")) {
-            update.setInt(1, eid.eid());
-            try (ResultSet rows = update.executeQuery()) {
-                return rows.next() ? readEvent(connection, rows) : null;
+        try (Connection connection = db.getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                Event event = requireEditableBy(connection, uid, eid);
+                markDeleted(connection, eid);
+                connection.commit();
+                return new Event(event.eid(), event.creator(), event.course(), event.name(),
+                        event.typeField(), event.votes(), true);
+            } catch (SQLException | EventDeletedException | NotCreatorException | RuntimeException e) {
+                connection.rollback();
+                throw e;
             }
         }
     }
 
-    public VoteRecord addVote(UserID uid, EventID eid, Vote vote) {
-        // TODO: add vote to event in a single transaction so concurrent votes aren't
-        // lost
-        return null;
+    /**
+     * Loads an event and checks that uid may change or delete it. Uses the caller's
+     * connection; call it inside the caller's transaction, so nothing can change between
+     * this check and the caller's write.
+     *
+     * @return the event, which exists, is not deleted, is a study session, and was created by uid
+     */
+    private static Event requireEditableBy(Connection connection, UserID uid, EventID eid)
+            throws SQLException, EventDeletedException, NotCreatorException {
+        Event event = getEvent(connection, eid);
+        if (event == null) {
+            throw new NoSuchElementException("no event with id " + eid.eid());       // 404
+        }
+        if (event.deleted()) {
+            throw new EventDeletedException(eid);                                    // 410
+        }
+        if (!(event.typeField() instanceof TypeField.StudySession)) {
+            throw new IllegalArgumentException("only study sessions can be changed or deleted"); // 400
+        }
+        if (!event.creator().equals(uid)) {
+            throw new NotCreatorException(eid);                                      // 403
+        }
+        return event;
     }
 
     /**
-     * Looks up one event. Currently the Event returned does not count votes.
+     * Records {@code uid}'s vote on an event, replacing any vote they cast before (#30).
+     * {@link Vote#UPVOTE} endorses the event, or RSVPs to a study session (#26, #27);
+     * {@link Vote#DOWNVOTE} marks it for deletion (#28); {@link Vote#REMOVE} takes back
+     * {@code uid}'s vote, and changes nothing if they had not voted.
      *
-     * @param eid the id of the event
-     * @return the event with id {@code eid}, or null if no event has that id or it
-     *         is deleted
-     * @throws NullPointerException if eid is null
-     * @throws SQLException         if the database cannot be read
+     * <p>If, after the vote, the event has more marks for deletion than endorsements
+     * (#40), it is deleted. Deletion is permanent: a deleted event takes no more votes.
+     *
+     * <p>Reading the event, recording the vote and any deletion happen in one
+     * transaction, so concurrent votes on the same event are applied one at a time and
+     * none is lost.
+     *
+     * @param uid  the voting user
+     * @param eid  the event to vote on
+     * @param vote the user's new vote
+     * @return the event's score, confirmation and deletion state after the vote, with
+     *         {@code myVote} equal to {@code vote}, and {@code changed} true iff
+     *         {@code uid}'s vote is now different from before
+     * @throws NoSuchElementException   if no event has ever had id {@code eid}; nothing is
+     *                                  changed
+     * @throws EventDeletedException    if the event has already been deleted; nothing is
+     *                                  changed
+     * @throws OwnEventVoteException    if {@code uid} created the event; a creator may not
+     *                                  vote on their own event in any way, including
+     *                                  {@link Vote#REMOVE}; nothing is changed
+     * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
+     *                                  event is a study session, which can only be
+     *                                  RSVP'd to (#27, #28); nothing is changed
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be read or written; nothing
+     *                                  is changed
      */
-    public Event getEvent(EventID eid) throws SQLException {
+    public VoteRecord addVote(UserID uid, EventID eid, Vote vote)
+            throws SQLException, EventDeletedException, OwnEventVoteException {
+        Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(eid, "eid");
+        Objects.requireNonNull(vote, "vote");
         try (Connection connection = db.getConnection()) {
-            return getEvent(connection, eid);
+            connection.setAutoCommit(false);
+            try {
+                VoteRecord result = addVote(connection, uid, eid, vote);
+                connection.commit();
+                return result;
+            } catch (SQLException | EventDeletedException | OwnEventVoteException
+                    | RuntimeException e) {
+                connection.rollback();
+                throw e;
+            }
         }
     }
 
     /**
-     * Looks up one event using the caller's connection, so it can be part of the
-     * caller's transaction. Does not commit, roll back or close the connection.
+     * Records {@code uid}'s vote as described in {@link #addVote(UserID, EventID, Vote)},
+     * using the caller's connection. Does not commit or roll back: the caller owns the
+     * transaction and must roll back if this throws.
+     */
+    private static VoteRecord addVote(Connection connection, UserID uid, EventID eid, Vote vote)
+            throws SQLException, EventDeletedException, OwnEventVoteException {
+        Event event = getEvent(connection, eid);
+        if (event == null) {
+            throw new NoSuchElementException("no event with id " + eid.eid());
+        }
+        if (event.deleted()) {
+            throw new EventDeletedException(eid);
+        }
+        if (event.creator().equals(uid)) {
+            throw new OwnEventVoteException(uid, eid);
+        }
+        if (vote == Vote.DOWNVOTE && event.typeField() instanceof TypeField.StudySession) {
+            throw new IllegalArgumentException("study sessions can't be marked for deletion");
+        }
+
+        Vote previous = event.votes().getOrDefault(uid, Vote.REMOVE); // REMOVE: no vote yet
+        boolean changed = previous != vote;
+
+        Map<UserID, Vote> votes = new HashMap<>(event.votes());
+        if (vote == Vote.REMOVE) {
+            removeVote(connection, eid, uid);
+            votes.remove(uid);
+        } else {
+            setVote(connection, eid, uid, vote);
+            votes.put(uid, vote);
+        }
+
+        boolean deleted = Event.meetsDeletionRule(votes);
+        if (deleted) {
+            markDeleted(connection, eid);
+        }
+
+        Event after = new Event(event.eid(), event.creator(), event.course(), event.name(),
+                event.typeField(), votes, deleted);
+        return new VoteRecord(after.score(), after.confirmed(), after.deleted(), vote, changed);
+    }
+
+    /**
+     * Removes {@code uid}'s vote on {@code eid}, if there is one, using the caller's
+     * connection.
+     */
+    private static void removeVote(Connection connection, EventID eid, UserID uid)
+            throws SQLException {
+        try (PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM votes WHERE event_id = ? AND user_id = ?")) {
+            delete.setInt(1, eid.eid());
+            delete.setString(2, uid.uid().toString());
+            delete.executeUpdate();
+        }
+    }
+
+    /** Sets {@code eid}'s deleted flag, using the caller's connection. */
+    private static void markDeleted(Connection connection, EventID eid) throws SQLException {
+        try (PreparedStatement update = connection.prepareStatement(
+                "UPDATE events SET deleted = 1 WHERE id = ?")) {
+            update.setInt(1, eid.eid());
+            update.executeUpdate();
+        }
+    }
+
+    /**
+     * Looks up one event, including an event that has been deleted.
      *
-     * @return the event with id {@code eid}, or null if no event has that id or it
-     *         is deleted
+     * @param eid the id of the event
+     * @return the event with id {@code eid}, with its votes. A deleted event is returned
+     *         with {@link Event#deleted()} true, so callers can tell a deleted event (for
+     *         example, to answer 410 Gone) from one that never existed (404 Not Found).
+     * @throws NoSuchElementException if no event has ever had id {@code eid}
+     * @throws NullPointerException   if eid is null
+     * @throws SQLException           if the database cannot be read
+     */
+    public Event getEvent(EventID eid) throws SQLException {
+        Objects.requireNonNull(eid, "eid");
+        try (Connection connection = db.getConnection()) {
+            Event event = getEvent(connection, eid);
+            if (event == null) {
+                throw new NoSuchElementException("no event with id " + eid.eid());
+            }
+            return event;
+        }
+    }
+
+    /**
+     * Looks up one event, including an event that has been deleted, using the
+     * caller's connection, so it can be part of the caller's transaction. Does not
+     * commit, roll back or close the connection.
+     *
+     * @return the event with id {@code eid}, with its votes, or null if no event has
+     *         ever had that id; a deleted event has {@link Event#deleted()} true
      */
     private static Event getEvent(Connection connection, EventID eid) throws SQLException {
         try (PreparedStatement query = connection.prepareStatement(
-                "SELECT * FROM events WHERE id = ? AND deleted = 0")) {
+                "SELECT * FROM events WHERE id = ?")) {
             query.setInt(1, eid.eid());
             try (ResultSet rows = query.executeQuery()) {
                 return rows.next() ? readEvent(connection, rows) : null;
@@ -379,7 +680,7 @@ class SharedCalendarModel {
      */
     private static Event readEvent(Connection connection, ResultSet row) throws SQLException {
         EventID eid = new EventID(row.getInt("id"));
-        UserID creator = new UserID(row.getInt("creator"));
+        UserID creator = new UserID(UUID.fromString(row.getString("creator")));
         Course course = Course.valueOf(row.getString("course"));
         String name = row.getString("name");
         Instant start = Instant.ofEpochSecond(row.getLong("start_at"));
@@ -401,7 +702,7 @@ class SharedCalendarModel {
                         case -1 -> Vote.DOWNVOTE;
                         default -> throw new SQLException("invalid vote value in database: " + value);
                     };
-                    votes.put(new UserID(voteRows.getInt("user_id")), vote);
+                    votes.put(new UserID(UUID.fromString(voteRows.getString("user_id"))), vote);
                 }
             }
         }
