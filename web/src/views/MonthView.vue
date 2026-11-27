@@ -1,4 +1,12 @@
 <script setup>
+/**
+ * MonthView: main screen of the app featuring an event calendar.
+ *
+ * Props:
+ *   courses: string[]  valid course codes to choose from
+ *   events:  object[]  events to display in the calendar
+ *
+ */
 import { ref, reactive } from "vue"
 import { Filter, Plus } from "lucide-vue-next"
 
