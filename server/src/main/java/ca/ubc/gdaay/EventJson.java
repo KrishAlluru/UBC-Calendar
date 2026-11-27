@@ -7,16 +7,19 @@ import java.util.Map;
 
 /**
  * An event in the json shape described in docs/API.md. Jackson serializes this record
- * as-is, so its component names are the json field names. The creator is left out on
- * purpose so that no user id ever reaches a client (#62).
+ * as-is, so its component names are the json field names. The creator's id is left out on
+ * purpose so that no user id ever reaches a client (#62); {@code mine} tells the viewer
+ * whether they are the creator instead.
  */
 record EventJson(int id, String name, String type, String course, boolean deleted,
-                 int score, boolean confirmed, int myVote, Map<String, Object> typeFields) {
+                 int score, boolean confirmed, int myVote, boolean mine,
+                 Map<String, Object> typeFields) {
 
     /**
      * @param event  the event to convert
-     * @param viewer the user the response is for, used for {@code myVote}
-     * @return {@code event} in the api's json shape, with times as iso-8601 utc strings
+     * @param viewer the user the response is for, used for {@code myVote} and {@code mine}
+     * @return {@code event} in the api's json shape, with times as iso-8601 utc strings;
+     *         {@code mine} is true iff {@code viewer} created the event
      * @throws NullPointerException if event or viewer is null
      */
     static EventJson from(Event event, UserID viewer) {
@@ -49,10 +52,11 @@ record EventJson(int id, String name, String type, String course, boolean delete
                 yield "studySession";
             }
         };
-        Vote mine = event.votes().get(viewer);
+        Vote viewersVote = event.votes().get(viewer);
         return new EventJson(event.eid().eid(), event.name(), type, event.course().name(),
                 event.deleted(), event.score(), event.confirmed(),
-                mine == null ? 0 : mine.getValue(), fields);
+                viewersVote == null ? 0 : viewersVote.getValue(), event.creator().equals(viewer),
+                fields);
     }
 
     private static String iso(Instant time) {

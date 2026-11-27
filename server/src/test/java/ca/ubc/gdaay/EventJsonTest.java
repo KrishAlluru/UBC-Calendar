@@ -1,6 +1,7 @@
 package ca.ubc.gdaay;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -60,5 +61,32 @@ class EventJsonTest {
                         URI.create("https://ubc.zoom.us/j/1"))));
         assertEquals("online", online.get("typeFields").get("format").asText());
         assertEquals("https://ubc.zoom.us/j/1", online.get("typeFields").get("locationOrLink").asText());
+    }
+
+    @Test
+    void mineIsTrueOnlyForTheCreator() {
+        Event e = event(3, Course.CPEN221, "MP1", new TypeField.Deadline(START, null));
+        assertTrue(JSON.valueToTree(EventJson.from(e, USER)).get("mine").asBoolean());
+        assertFalse(JSON.valueToTree(EventJson.from(e, UserID.random())).get("mine").asBoolean());
+    }
+
+    @Test
+    void myVoteIsTheViewersOwnVote() {
+        UserID other = UserID.random();
+        Event e = new Event(new EventID(4), USER, Course.CPEN221, "MP1",
+                new TypeField.Deadline(START, null),
+                Map.of(USER, Vote.UPVOTE, other, Vote.DOWNVOTE), false);
+        assertEquals(1, JSON.valueToTree(EventJson.from(e, USER)).get("myVote").asInt());
+        assertEquals(-1, JSON.valueToTree(EventJson.from(e, other)).get("myVote").asInt());
+        assertEquals(0, JSON.valueToTree(EventJson.from(e, UserID.random())).get("myVote").asInt());
+    }
+
+    @Test
+    void hasExactlyTheFieldsInTheApi() {
+        JsonNode json = toJson(event(5, Course.CPEN221, "MP1", new TypeField.Deadline(START, null)));
+        java.util.List<String> names = new java.util.ArrayList<>();
+        json.fieldNames().forEachRemaining(names::add);
+        assertEquals(java.util.List.of("id", "name", "type", "course", "deleted", "score",
+                "confirmed", "myVote", "mine", "typeFields"), names);
     }
 }

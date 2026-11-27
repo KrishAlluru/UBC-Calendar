@@ -123,6 +123,17 @@ class ApiControllerTest {
     }
 
     @Test
+    void mineIsTrueOnlyForTheCreator() throws Exception {
+        HttpResponse<String> created = send("POST", "/api/events", MP1, null);
+        String alice = sessionCookie(created).orElseThrow();
+        assertTrue(json(created).get("event").get("mine").asBoolean());
+        JsonNode forAlice = json(send("GET", "/api/events", null, alice)).get("events").get(0);
+        JsonNode forBob = json(send("GET", "/api/events", null, null)).get("events").get(0);
+        assertTrue(forAlice.get("mine").asBoolean());
+        assertFalse(forBob.get("mine").asBoolean());
+    }
+
+    @Test
     void rejectsInvalidEvents() throws Exception {
         String tooLong = MP1.replace("\"MP1\"", "\"" + "x".repeat(Event.MAX_NAME_LENGTH + 1) + "\"");
         String badCourse = MP1.replace("CPEN221", "CPEN999");
