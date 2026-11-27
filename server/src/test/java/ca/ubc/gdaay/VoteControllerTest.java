@@ -244,8 +244,8 @@ class VoteControllerTest {
     }
 
     @Test
-    void eventDeletedBeforeTheVoteIsRejected() throws SQLException {
-        Event e = deadline("MP1");
+    void eventDeletedBeforeTheVoteIsRejected() throws Exception {
+        Event e = studySession("MP1"); // deleteEvent only deletes study sessions
         model.deleteEvent(ALICE, e.eid());
         assertThrows(EventDeletedException.class, () -> controller.voteForEvent(BOB, e.eid(), Vote.UPVOTE));
     }
@@ -337,7 +337,7 @@ class VoteControllerTest {
 
     @Test
     void votesOnDeletedEventsDoNotCount() throws Exception {
-        Event gone = deadline("Gone");
+        Event gone = studySession("Gone"); // deleteEvent only deletes study sessions
         model.deleteEvent(ALICE, gone.eid());
         for (int i = 0; i < VoteController.MAX_PROPOSALS; i++) {
             assertThrows(EventDeletedException.class, () -> controller.voteForEvent(BOB, gone.eid(), Vote.UPVOTE));

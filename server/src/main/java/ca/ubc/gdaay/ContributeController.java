@@ -160,14 +160,11 @@ class ContributeController {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(eid, "eid");
         validateWithinSession(Objects.requireNonNull(typeFields, "typeFields"));
-        Instant reserved = checkRateLimit(uid);
+        Instant reserved = rateLimiter.reserve(uid);   // the time recorded for this proposal
         try {
             return model.replaceEvent(uid, eid, course, name, typeFields);
         } catch (SQLException | EventDeletedException | RuntimeException e) {
-            synchronized (proposals) {
-                // Rejected calls don't count toward the rate limit.
-                proposals.get(uid).removeLastOccurrence(reserved);
-            }
+            rateLimiter.release(uid, reserved);   // a rejected correction doesn't count
             throw e;
         }
     }

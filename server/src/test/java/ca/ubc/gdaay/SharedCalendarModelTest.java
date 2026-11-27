@@ -763,7 +763,7 @@ class SharedCalendarModelTest {
     @Test
     @DisplayName("a deleted event reports EventDeletedException even to its creator")
     void deletedBeatsOwnEventForTheCreator() throws Exception {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Event event = addSession(ALICE, "Study"); // deleteEvent only deletes study sessions
         model.deleteEvent(ALICE, event.eid());
         assertThrows(EventDeletedException.class, () -> model.addVote(ALICE, event.eid(), Vote.UPVOTE));
     }
