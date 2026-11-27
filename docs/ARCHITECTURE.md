@@ -32,7 +32,7 @@
     RSVP, or removal of any of these on an event, and receives the event's new vote state back.
   * DayView can ask UpdateController to delete a study session this user created.
   * DayView can ask AddView to open prefilled with a deadline's or exam's details, for the
-    "modify" action. This updates the details stored in SharedCalendarModel
+    "modify" action. 
   * DayView can ask EventView to open for one event, passing that event's id.
 
 ### EventView
