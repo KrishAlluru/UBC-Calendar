@@ -127,6 +127,10 @@ Completion is stored only on the user's device (#29), so the server returns comp
 Specifies a new event to be added to the database. The `id`, `deleted`, `score`, `confirmed`, `myVote` and
 `mine` fields are not required and are ignored if present. Upon successful creation, this returns the event as stored in the database.
 
+Every time in `typeFields` (`dueAt`, `startAt`, and `endAt` if present) must fall within the current academic
+session, UBC Winter Session 2026: at or after `2026-09-08T07:00:00Z` and before `2027-05-01T07:00:00Z`
+(8 September 2026 to the end of 30 April 2027, Vancouver time). Any other time is rejected with `400 Bad Request`.
+
 #### Request Body
 ```json
 {
