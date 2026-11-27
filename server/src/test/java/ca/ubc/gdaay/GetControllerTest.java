@@ -142,14 +142,16 @@ class GetControllerTest {
     }
 
     @Test
-    void eventDeletedWithDeleteEventIsReturnedMarkedDeleted() throws SQLException {
-        Event stored = addDeadline("MP1");
+    void eventDeletedWithDeleteEventIsReturnedMarkedDeleted() throws Exception {
+        // deleteEvent only deletes study sessions, and only for their creator (#20).
+        Event stored = model.addEvent(ALICE, Course.MATH253, "Study",
+                new TypeField.InPersonStudySession(T10, T12, "IKB 3F"));
         model.deleteEvent(ALICE, stored.eid());
 
         Event read = controller.getEvent(stored.eid());
 
         assertNotNull(read); // not null, so the route can answer 410 rather than 404
-        assertEquals("MP1", read.name());
+        assertEquals("Study", read.name());
         assertTrue(read.deleted());
         assertFalse(read.confirmed());
     }

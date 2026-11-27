@@ -41,9 +41,18 @@ import org.junit.jupiter.api.io.TempDir;
  *   returnFilteredEvents: event in vs not in a selected course; event exactly at afterDate
  *                         (included) vs exactly at beforeDate (excluded); no courses
  *                         selected; several events (sorted by time); deleted event
- *   deleteEvent:          live event; already deleted; unknown id
- *   updateEvent:          live event; change to another kind of event; unknown id;
- *                         deleted id; invalid new name
+ *   deleteEvent:          by the creator vs by another user; study session vs deadline
+ *                         vs exam; live vs already deleted vs unknown id; session with
+ *                         RSVPs; a null argument
+ *   updateEvent:          by the creator vs by another user; in-person to online
+ *                         session; existing event is a session vs a deadline; new details
+ *                         are a session vs a deadline; invalid new name; unknown id;
+ *                         deleted id; a null argument
+ *   replaceEvent:         by another user vs by the creator; original endorsed by others
+ *                         or not; correction new vs matching another event vs identical to
+ *                         the original; exam corrected into a deadline; original or
+ *                         correction a study session; invalid correction; unknown id;
+ *                         deleted id; a null argument
  *   addVote:              UPVOTE vs DOWNVOTE vs REMOVE; a first vote vs changing a vote vs
  *                         repeating it vs removing with no earlier vote; deadline vs study
  *                         session; marks fewer than / equal to / more than endorsements;
@@ -51,9 +60,6 @@ import org.junit.jupiter.api.io.TempDir;
  *                         their own endorsement; unknown id; event deleted by votes vs by
  *                         deleteEvent; a null argument; concurrent votes and marks
  *   persistence:          a new model on the same file sees earlier data
- *
- * Not tested yet (later milestones): creator-only and study-session-only rules for
- * updateEvent and deleteEvent (week 3, needs cookies).
  */
 class SharedCalendarModelTest {
 
@@ -90,6 +96,21 @@ class SharedCalendarModelTest {
     }
 
     /** Every non-deleted event, in any course, at any time. */
+    /** Adds an in-person study session. */
+    private Event addSession(UserID who, String name) throws SQLException {
+        return model.addEvent(who, Course.MATH253, name,
+                new TypeField.InPersonStudySession(NOV_20, null, "IKB 3F"));
+    }
+
+    /**
+     * Deletes a deadline or exam the way users do: two marks outnumber the creator's
+     * endorsement (#40). deleteEvent can't be used, because it only deletes study sessions.
+     */
+    private void deleteByVotes(EventID eid) throws Exception {
+        model.addVote(new UserID(901), eid, Vote.DOWNVOTE);
+        model.addVote(new UserID(902), eid, Vote.DOWNVOTE);
+    }
+
     private List<Event> everything() throws SQLException {
         return model.returnFilteredEvents(Course.values(), Instant.MAX, Instant.MIN);
     }
@@ -216,9 +237,9 @@ class SharedCalendarModelTest {
 
     @Test
     @DisplayName("#18 resubmitting a deleted event creates a new one")
-    void duplicateOfDeletedEventCreatesNew() throws SQLException {
+    void duplicateOfDeletedEventCreatesNew() throws Exception {
         Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
-        model.deleteEvent(ALICE, original.eid());
+        deleteByVotes(original.eid());
 
         Event resubmitted = addDeadline(BOB, "MP3", Course.CPEN221, NOV_20);
 
@@ -284,82 +305,358 @@ class SharedCalendarModelTest {
     // ---------- deleteEvent ----------
 
     @Test
-    @DisplayName("#16 a deleted event disappears, and deleting it again gives null")
-    void deletedEventDisappears() throws SQLException {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+    @DisplayName("#20 the creator can delete their study session, and it disappears")
+    void creatorDeletesTheirSession() throws Exception {
+        Event session = addSession(ALICE, "Study");
 
-        Event deleted = model.deleteEvent(BOB, event.eid());
+        Event deleted = model.deleteEvent(ALICE, session.eid());
 
-        assertNotNull(deleted);
-        assertEquals(event.eid(), deleted.eid());
-        assertEquals("MP3", deleted.name());
+        assertEquals(session.eid(), deleted.eid());
+        assertEquals("Study", deleted.name());
+        assertEquals(ALICE, deleted.creator());
         assertTrue(deleted.deleted());
         assertEquals(List.of(), everything());
-        assertNull(model.deleteEvent(BOB, event.eid()));
     }
 
     @Test
     @DisplayName("getEvent still finds a deleted event, marked as deleted")
-    void getEventReturnsDeletedEventMarkedDeleted() throws SQLException {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
-        model.deleteEvent(BOB, event.eid());
+    void getEventReturnsDeletedEventMarkedDeleted() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        model.deleteEvent(ALICE, session.eid());
 
-        Event read = model.getEvent(event.eid());
+        Event read = model.getEvent(session.eid());
 
         assertNotNull(read); // so the route can answer 410 Gone, not 404 Not Found
-        assertEquals(event.eid(), read.eid());
-        assertEquals("MP3", read.name());
+        assertEquals(session.eid(), read.eid());
+        assertEquals("Study", read.name());
         assertTrue(read.deleted());
         assertFalse(read.confirmed());
     }
 
     @Test
-    @DisplayName("deleting an unknown id gives null")
-    void deletingUnknownIdGivesNull() throws SQLException {
-        assertNull(model.deleteEvent(BOB, new EventID(999)));
+    @DisplayName("#20 the creator can delete a session other users have RSVPed to")
+    void creatorCanDeleteSessionWithRsvps() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        model.addVote(BOB, session.eid(), Vote.UPVOTE);
+
+        Event deleted = model.deleteEvent(ALICE, session.eid());
+
+        assertTrue(deleted.deleted());
+        assertEquals(Vote.UPVOTE, deleted.votes().get(BOB)); // the RSVPs are kept
+        assertEquals(List.of(), everything());
+    }
+
+    @Test
+    @DisplayName("deleting an event twice throws EventDeletedException")
+    void deletingTwiceThrows() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        model.deleteEvent(ALICE, session.eid());
+
+        assertThrows(EventDeletedException.class, () -> model.deleteEvent(ALICE, session.eid()));
+    }
+
+    @Test
+    @DisplayName("deleting an unknown id throws NoSuchElementException")
+    void deletingUnknownIdThrows() {
+        assertThrows(NoSuchElementException.class, () -> model.deleteEvent(ALICE, new EventID(999)));
+    }
+
+    @Test
+    @DisplayName("#20 another user can't delete someone else's study session")
+    void otherUserCannotDelete() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        model.addVote(BOB, session.eid(), Vote.UPVOTE); // even one who RSVPed
+
+        assertThrows(NotCreatorException.class, () -> model.deleteEvent(BOB, session.eid()));
+
+        assertFalse(model.getEvent(session.eid()).deleted());
+        assertEquals(1, everything().size());
+    }
+
+    @Test
+    @DisplayName("#20 deadlines and exams can't be deleted with deleteEvent, even by their creator")
+    void deadlinesAndExamsCannotBeDeleted() throws Exception {
+        Event deadline = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Event exam = model.addEvent(ALICE, Course.CPEN221, "Final",
+                new TypeField.Exam(NOV_20, null, "HEBB 100"));
+
+        assertThrows(IllegalArgumentException.class, () -> model.deleteEvent(ALICE, deadline.eid()));
+        assertThrows(IllegalArgumentException.class, () -> model.deleteEvent(ALICE, exam.eid()));
+
+        assertFalse(model.getEvent(deadline.eid()).deleted());
+        assertFalse(model.getEvent(exam.eid()).deleted());
+    }
+
+    @Test
+    @DisplayName("deleteEvent rejects null arguments")
+    void deleteRejectsNull() throws Exception {
+        Event session = addSession(ALICE, "Study");
+
+        assertThrows(NullPointerException.class, () -> model.deleteEvent(null, session.eid()));
+        assertThrows(NullPointerException.class, () -> model.deleteEvent(ALICE, null));
     }
 
     // ---------- updateEvent ----------
 
     @Test
-    @DisplayName("update changes the details but keeps the id, creator and votes")
+    @DisplayName("#20 the creator's update changes the details but keeps the id, creator and votes")
     void updateChangesDetailsKeepsIdCreatorAndVotes() throws Exception {
-        Event session = model.addEvent(ALICE, Course.MATH253, "Study",
-                new TypeField.InPersonStudySession(NOV_20, null, "IKB 3F"));
+        Event session = addSession(ALICE, "Study");
+        model.addVote(BOB, session.eid(), Vote.UPVOTE); // Bob RSVPs
         TypeField online = new TypeField.OnlineStudySession(NOV_20, null, url("https://ubc.zoom.us/j/1"));
 
-        Event updated = model.updateEvent(BOB, session.eid(), Course.MATH253, "Study online", online);
+        Event updated = model.updateEvent(ALICE, session.eid(), Course.CPEN221, "Study online", online);
         Event read = model.getEvent(session.eid());
 
-        assertNotNull(updated);
+        assertEquals(session.eid(), updated.eid());
+        assertEquals("Study online", updated.name());
         assertEquals(session.eid(), read.eid());
         assertEquals("Study online", read.name());
-        assertEquals(ALICE, read.creator()); // Bob edited it, but Alice still created it
-        assertEquals(1, read.score());       // Alice's endorsement survived the edit
+        assertEquals(Course.CPEN221, read.course());
+        assertEquals(ALICE, read.creator());
+        assertEquals(2, read.score());                       // both votes survived the edit
+        assertEquals(Vote.UPVOTE, read.votes().get(BOB));
         // The old location is gone: the event is now purely an online session.
-        assertEquals(online.toString(), read.typeField().toString());
+        assertEquals(online, read.typeField());
     }
 
     @Test
     @DisplayName("an invalid new name is rejected and the event is left unchanged")
-    void updateWithInvalidNameChangesNothing() throws SQLException {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+    void updateWithInvalidNameChangesNothing() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        TypeField details = new TypeField.InPersonStudySession(NOV_20, null, "IKB 2F");
 
-        assertThrows(IllegalArgumentException.class, () -> model.updateEvent(ALICE, event.eid(),
-                Course.CPEN221, "x".repeat(36), new TypeField.Deadline(NOV_20, null)));
+        assertThrows(IllegalArgumentException.class, () -> model.updateEvent(ALICE, session.eid(),
+                Course.MATH253, "x".repeat(36), details));
 
-        assertEquals("MP3", model.getEvent(event.eid()).name());
+        Event read = model.getEvent(session.eid());
+        assertEquals("Study", read.name());
+        assertEquals(session.typeField(), read.typeField());
     }
 
     @Test
-    @DisplayName("updating an unknown or deleted event gives null")
-    void updatingUnknownOrDeletedGivesNull() throws SQLException {
-        TypeField details = new TypeField.Deadline(NOV_20, null);
-        assertNull(model.updateEvent(ALICE, new EventID(999), Course.CPEN221, "MP3", details));
+    @DisplayName("updating an unknown id throws NoSuchElementException")
+    void updatingUnknownIdThrows() {
+        TypeField details = new TypeField.InPersonStudySession(NOV_20, null, "IKB 3F");
+        assertThrows(NoSuchElementException.class,
+                () -> model.updateEvent(ALICE, new EventID(999), Course.MATH253, "Study", details));
+    }
 
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
-        model.deleteEvent(ALICE, event.eid());
-        assertNull(model.updateEvent(ALICE, event.eid(), Course.CPEN221, "MP3 fixed", details));
+    @Test
+    @DisplayName("updating a deleted event throws EventDeletedException")
+    void updatingDeletedEventThrows() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        model.deleteEvent(ALICE, session.eid());
+        TypeField details = new TypeField.InPersonStudySession(NOV_20, null, "IKB 2F");
+
+        assertThrows(EventDeletedException.class,
+                () -> model.updateEvent(ALICE, session.eid(), Course.MATH253, "Study 2", details));
+        assertEquals("Study", model.getEvent(session.eid()).name());
+    }
+
+    @Test
+    @DisplayName("#20 another user can't change someone else's study session")
+    void otherUserCannotUpdate() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        TypeField details = new TypeField.InPersonStudySession(NOV_20, null, "IKB 2F");
+
+        assertThrows(NotCreatorException.class,
+                () -> model.updateEvent(BOB, session.eid(), Course.MATH253, "Bob's study", details));
+
+        Event read = model.getEvent(session.eid());
+        assertEquals("Study", read.name());
+        assertEquals(session.typeField(), read.typeField());
+    }
+
+    @Test
+    @DisplayName("#20 a deadline can't be changed with updateEvent, even by its creator")
+    void deadlineCannotBeUpdated() throws Exception {
+        Event deadline = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        TypeField session = new TypeField.InPersonStudySession(NOV_20, null, "IKB 3F");
+
+        assertThrows(IllegalArgumentException.class,
+                () -> model.updateEvent(ALICE, deadline.eid(), Course.CPEN221, "MP3 study", session));
+        assertEquals("MP3", model.getEvent(deadline.eid()).name());
+    }
+
+    @Test
+    @DisplayName("#20 a study session can't be changed into a deadline")
+    void sessionCannotBecomeDeadline() throws Exception {
+        Event session = addSession(ALICE, "Study");
+
+        assertThrows(IllegalArgumentException.class, () -> model.updateEvent(ALICE, session.eid(),
+                Course.MATH253, "Study", new TypeField.Deadline(NOV_20, null)));
+        assertEquals(session.typeField(), model.getEvent(session.eid()).typeField());
+    }
+
+    @Test
+    @DisplayName("updateEvent rejects null arguments")
+    void updateRejectsNull() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        EventID id = session.eid();
+        TypeField details = session.typeField();
+
+        assertThrows(NullPointerException.class, () -> model.updateEvent(null, id, Course.MATH253, "S", details));
+        assertThrows(NullPointerException.class, () -> model.updateEvent(ALICE, null, Course.MATH253, "S", details));
+        assertThrows(NullPointerException.class, () -> model.updateEvent(ALICE, id, null, "S", details));
+        assertThrows(NullPointerException.class, () -> model.updateEvent(ALICE, id, Course.MATH253, null, details));
+        assertThrows(NullPointerException.class, () -> model.updateEvent(ALICE, id, Course.MATH253, "S", null));
+    }
+
+    // ---------- replaceEvent ----------
+
+    @Test
+    @DisplayName("#19 a correction adds a new event and marks the original")
+    void correctionAddsNewEventAndMarksOriginal() throws Exception {
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Instant later = NOV_20.plusSeconds(3600);
+
+        Contribution c = model.replaceEvent(BOB, original.eid(), Course.CPEN221, "MP3",
+                new TypeField.Deadline(later, null));
+
+        assertTrue(c.created());
+        assertNotEquals(original.eid(), c.event().eid());
+        assertEquals(BOB, c.event().creator());
+        assertEquals(1, c.event().votes().size());
+        assertEquals(Vote.UPVOTE, c.event().votes().get(BOB));
+        Event read = model.getEvent(original.eid());
+        assertEquals(Vote.DOWNVOTE, read.votes().get(BOB));
+        assertFalse(read.deleted()); // 1 endorsement, 1 mark: not more marks than endorsements
+        assertEquals(2, everything().size());
+    }
+
+    @Test
+    @DisplayName("#19 #40 a creator's correction deletes their original if nobody else endorsed it")
+    void creatorsCorrectionDeletesUnendorsedOriginal() throws Exception {
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        Contribution c = model.replaceEvent(ALICE, original.eid(), Course.CPEN221, "MP3",
+                new TypeField.Deadline(NOV_20.plusSeconds(3600), null));
+
+        Event read = model.getEvent(original.eid());
+        assertTrue(read.deleted()); // the creator's endorsement became a mark: 0 vs 1
+        assertEquals(Vote.DOWNVOTE, read.votes().get(ALICE));
+        assertEquals(1, everything().size());
+        assertEquals(c.event().eid(), everything().get(0).eid());
+    }
+
+    @Test
+    @DisplayName("#40 an original that others endorsed stays until enough users mark it")
+    void endorsedOriginalStays() throws Exception {
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.addVote(BOB, original.eid(), Vote.UPVOTE);
+
+        model.replaceEvent(ALICE, original.eid(), Course.CPEN221, "MP3",
+                new TypeField.Deadline(NOV_20.plusSeconds(3600), null));
+
+        Event read = model.getEvent(original.eid());
+        assertFalse(read.deleted()); // Bob's endorsement vs Alice's mark
+        assertEquals(0, read.score());
+    }
+
+    @Test
+    @DisplayName("#18 #19 a correction matching an existing event endorses it instead")
+    void correctionMatchingExistingEventEndorsesIt() throws Exception {
+        Instant later = NOV_20.plusSeconds(3600);
+        Event wrong = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Event right = addDeadline(CAROL, "MP3", Course.CPEN221, later);
+
+        Contribution c = model.replaceEvent(BOB, wrong.eid(), Course.CPEN221, "MP3",
+                new TypeField.Deadline(later, null));
+
+        assertFalse(c.created());
+        assertEquals(right.eid(), c.event().eid());
+        assertEquals(Vote.UPVOTE, c.event().votes().get(BOB));
+        assertEquals(Vote.DOWNVOTE, model.getEvent(wrong.eid()).votes().get(BOB));
+        assertEquals(2, everything().size());
+    }
+
+    @Test
+    @DisplayName("a correction that changes nothing endorses the original and doesn't mark it")
+    void unchangedCorrectionDoesNotMarkOriginal() throws Exception {
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+
+        Contribution c = model.replaceEvent(BOB, original.eid(), Course.CPEN221, "MP3",
+                new TypeField.Deadline(NOV_20, null));
+
+        assertFalse(c.created());
+        assertEquals(original.eid(), c.event().eid());
+        Event read = model.getEvent(original.eid());
+        assertEquals(Vote.UPVOTE, read.votes().get(BOB));
+        assertEquals(2, read.score());
+        assertFalse(read.deleted());
+    }
+
+    @Test
+    @DisplayName("#19 an exam can be corrected into a deadline")
+    void examCanBeCorrectedIntoDeadline() throws Exception {
+        Event exam = model.addEvent(ALICE, Course.CPEN221, "Midterm",
+                new TypeField.Exam(NOV_20, null, "HEBB 100"));
+        TypeField deadline = new TypeField.Deadline(NOV_20, null);
+
+        Contribution c = model.replaceEvent(BOB, exam.eid(), Course.CPEN221, "Midterm", deadline);
+
+        assertTrue(c.created());
+        assertEquals(deadline, c.event().typeField());
+    }
+
+    @Test
+    @DisplayName("study sessions are never replaced, and nothing is replaced with one")
+    void studySessionsAreNotReplaced() throws Exception {
+        Event deadline = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Event session = addSession(ALICE, "Study");
+        TypeField sessionDetails = new TypeField.InPersonStudySession(NOV_20, null, "IKB 2F");
+        TypeField deadlineDetails = new TypeField.Deadline(NOV_20, null);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> model.replaceEvent(BOB, deadline.eid(), Course.CPEN221, "MP3", sessionDetails));
+        assertThrows(IllegalArgumentException.class,
+                () -> model.replaceEvent(ALICE, session.eid(), Course.MATH253, "Study", deadlineDetails));
+
+        assertEquals(2, everything().size());
+        assertEquals(1, model.getEvent(deadline.eid()).votes().size());
+        assertEquals(1, model.getEvent(session.eid()).votes().size());
+    }
+
+    @Test
+    @DisplayName("an invalid correction changes nothing: no new event and no mark")
+    void invalidCorrectionChangesNothing() throws Exception {
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        TypeField later = new TypeField.Deadline(NOV_20.plusSeconds(3600), null);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> model.replaceEvent(BOB, original.eid(), Course.CPEN221, "x".repeat(36), later));
+
+        assertEquals(1, everything().size());
+        assertNull(model.getEvent(original.eid()).votes().get(BOB));
+    }
+
+    @Test
+    @DisplayName("replacing an unknown or deleted event throws and stores nothing")
+    void replacingUnknownOrDeletedEventThrows() throws Exception {
+        TypeField details = new TypeField.Deadline(NOV_20.plusSeconds(3600), null);
+        assertThrows(NoSuchElementException.class,
+                () -> model.replaceEvent(BOB, new EventID(999), Course.CPEN221, "MP3", details));
+
+        Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        deleteByVotes(original.eid());
+        assertThrows(EventDeletedException.class,
+                () -> model.replaceEvent(BOB, original.eid(), Course.CPEN221, "MP3", details));
+
+        assertEquals(List.of(), everything());
+    }
+
+    @Test
+    @DisplayName("replaceEvent rejects null arguments")
+    void replaceRejectsNull() throws Exception {
+        EventID id = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20).eid();
+        TypeField d = new TypeField.Deadline(NOV_20.plusSeconds(3600), null);
+
+        assertThrows(NullPointerException.class, () -> model.replaceEvent(null, id, Course.CPEN221, "M", d));
+        assertThrows(NullPointerException.class, () -> model.replaceEvent(BOB, null, Course.CPEN221, "M", d));
+        assertThrows(NullPointerException.class, () -> model.replaceEvent(BOB, id, null, "M", d));
+        assertThrows(NullPointerException.class, () -> model.replaceEvent(BOB, id, Course.CPEN221, null, d));
+        assertThrows(NullPointerException.class, () -> model.replaceEvent(BOB, id, Course.CPEN221, "M", null));
     }
 
     // ---------- addVote ----------
@@ -530,7 +827,7 @@ class SharedCalendarModelTest {
     @Test
     @DisplayName("voting on an event deleted with deleteEvent is refused")
     void votesOnEventDeletedByDeleteEventAreRefused() throws Exception {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        Event event = addSession(ALICE, "Study");
         model.deleteEvent(ALICE, event.eid());
 
         assertThrows(EventDeletedException.class,

@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests ContributeController.addEvent against a real SQLite file.
+ * Tests ContributeController.addEvent and replaceEvent against a real SQLite file.
  *
  * Testing strategy (each line partitions the inputs or state; every part is covered):
  *   arguments:      each argument null; each of the 4 kinds of TypeField
@@ -47,6 +47,10 @@ import org.junit.jupiter.api.io.TempDir;
  *                   window expiry at exactly 10 minutes vs just under; rejected
  *                   submissions don't count; duplicates do count; concurrent proposals
  *   rejection:      nothing is stored when a submission is rejected
+ *   replaceEvent:   counts toward the rate limit; blocked at the limit (original not
+ *                   marked); rejected replacements don't count; a time outside the session
+ *                   is rejected. What a replacement does to the events is tested in
+ *                   SharedCalendarModelTest and UpdateControllerTest.
  */
 class ContributeControllerTest {
 
@@ -335,9 +339,11 @@ class ContributeControllerTest {
     }
 
     @Test
-    void resubmittingADeletedEventIsReportedAsCreated() throws SQLException {
+    void resubmittingADeletedEventIsReportedAsCreated() throws Exception {
         Event old = propose(ALICE, "MP1");
-        model.deleteEvent(ALICE, old.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(901), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(902), old.eid(), Vote.DOWNVOTE);
         Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
         assertTrue(c.created());
         assertNotEquals(old.eid(), c.event().eid());
@@ -391,12 +397,60 @@ class ContributeControllerTest {
     }
 
     @Test
-    void duplicateOfDeletedEventCreatesNewEvent() throws SQLException {
+    void duplicateOfDeletedEventCreatesNewEvent() throws Exception {
         Event old = propose(ALICE, "MP1");
-        model.deleteEvent(ALICE, old.eid());
+        // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
+        model.addVote(new UserID(901), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(902), old.eid(), Vote.DOWNVOTE);
         Event fresh = propose(BOB, "MP1");
         assertNotEquals(old.eid(), fresh.eid());
         assertEquals(BOB, fresh.creator());
+    }
+
+    // ---------- replaceEvent ----------
+
+    @Test
+    void replacementsCountTowardTheRateLimit() throws Exception {
+        Event original = propose(BOB, "MP1");
+        for (int i = 0; i < ContributeController.MAX_PROPOSALS; i++) {
+            controller.replaceEvent(ALICE, original.eid(), Course.CPEN221, "MP1 v" + i, deadline(NOV_21));
+        }
+        assertThrows(IllegalStateException.class, () -> propose(ALICE, "One too many"));
+    }
+
+    @Test
+    void replacementAtTheRateLimitIsRejectedAndMarksNothing() throws Exception {
+        Event original = propose(BOB, "MP1");
+        proposeMany(ALICE, ContributeController.MAX_PROPOSALS, "E");
+
+        assertThrows(IllegalStateException.class, () -> controller.replaceEvent(ALICE, original.eid(),
+                Course.CPEN221, "MP1 fixed", deadline(NOV_21)));
+
+        assertEquals(1, model.getEvent(original.eid()).votes().size()); // only Bob's endorsement
+        assertEquals(ContributeController.MAX_PROPOSALS + 1, storedEvents().size());
+    }
+
+    @Test
+    void rejectedReplacementsDoNotCount() throws Exception {
+        Event original = propose(BOB, "MP1");
+        for (int i = 0; i < ContributeController.MAX_PROPOSALS; i++) {
+            assertThrows(java.util.NoSuchElementException.class, () -> controller.replaceEvent(ALICE,
+                    new EventID(999), Course.CPEN221, "MP1", deadline(NOV_21)));
+            assertThrows(IllegalArgumentException.class, () -> controller.replaceEvent(ALICE,
+                    original.eid(), Course.CPEN221, "", deadline(NOV_21)));
+        }
+        assertDoesNotThrow(() -> proposeMany(ALICE, ContributeController.MAX_PROPOSALS, "E"));
+    }
+
+    @Test
+    void replacementOutsideTheSessionIsRejected() throws Exception {
+        Event original = propose(BOB, "MP1");
+
+        assertThrows(IllegalArgumentException.class, () -> controller.replaceEvent(ALICE, original.eid(),
+                Course.CPEN221, "MP1", deadline(ContributeController.SESSION_END)));
+
+        assertEquals(1, storedEvents().size());
+        assertEquals(1, model.getEvent(original.eid()).votes().size());
     }
 
     // ---------- rate limit ----------
