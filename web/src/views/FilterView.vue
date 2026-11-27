@@ -140,24 +140,108 @@ function cancel() {
 </template>
 
 <style scoped>
-/* touch targets are atleast 40x40px (#9) */ 
+section {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 18px;
+  color: #0f172a;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+h1 {
+  margin: 0 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e2e8f0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #0f172a;
+}
+
+fieldset {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #4f46e5;
+  border-radius: 12px;
+}
+
+legend {
+  padding: 0 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #4f46e5;
+}
+
+/* touch targets are atleast 40x40px (#9) */
 label {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 40px;
+  font-size: 0.925rem;
+  font-weight: 500;
+  color: #1e293b;
+  cursor: pointer;
 }
+
+section > label {
+  margin-top: 4px;
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
 input[type='checkbox'] {
   width: 24px;
   height: 24px;
+  margin: 0;
+  accent-color: #4f46e5;
+  cursor: pointer;
 }
-button {
-  min-width: 40px;
-  min-height: 40px;
-}
+
 ul {
   list-style: none;
   padding: 0;
   margin: 0;
+}
+
+div {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+button {
+  min-width: 64px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+button:last-child {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #ffffff;
+}
+
+button:last-child:hover {
+  background: #4338ca;
+  border-color: #4338ca;
 }
 </style>
