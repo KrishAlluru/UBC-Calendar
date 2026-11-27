@@ -182,6 +182,11 @@ and deletion status of the event.
 `changed` is `false` if the vote had no effect: the user voted the same way they already had, or
 removed a vote they did not have.
 
+`403 Forbidden` if the user created the event. A creator endorses their event automatically when it is
+created, and may not vote on it in any other way, including removing that endorsement with `0`.
+
 `410 Gone` if the specified event with `id` has been deleted.
 
 `404 Not Found` if the specified `id` does not exist
+
+`429 Too Many Requests` if the user exceeds rate limits

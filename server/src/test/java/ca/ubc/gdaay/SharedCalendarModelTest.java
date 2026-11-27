@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -438,19 +439,36 @@ class SharedCalendarModelTest {
         assertTrue(model.addVote(BOB, event.eid(), Vote.DOWNVOTE).changed());  // up -> down
         assertTrue(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());    // down -> none
         assertFalse(model.addVote(BOB, event.eid(), Vote.REMOVE).changed());   // none -> none
-        assertFalse(model.addVote(ALICE, event.eid(), Vote.UPVOTE).changed()); // creator's own
     }
 
     @Test
-    @DisplayName("the creator can take back their own endorsement without deleting the event")
-    void creatorCanRemoveOwnEndorsement() throws Exception {
+    @DisplayName("the creator can't vote on their own event in any way, and nothing changes")
+    void creatorCannotVoteOnOwnEvent() throws Exception {
         Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
 
-        VoteRecord record = model.addVote(ALICE, event.eid(), Vote.REMOVE);
+        for (Vote vote : Vote.values()) {   // UPVOTE, DOWNVOTE and REMOVE
+            assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), vote));
+        }
 
-        assertEquals(0, record.score());
-        assertFalse(record.deleted()); // no marks, so not more marks than endorsements
-        assertEquals(1, everything().size());
+        Event after = model.getEvent(event.eid());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), after.votes()); // the automatic endorsement stays
+        assertFalse(after.deleted());
+    }
+
+    @Test
+    @DisplayName("other users can still vote on an event its creator can't")
+    void othersCanVoteWhereCreatorCannot() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), Vote.UPVOTE));
+        assertEquals(2, model.addVote(BOB, event.eid(), Vote.UPVOTE).score());
+    }
+
+    @Test
+    @DisplayName("a deleted event reports EventDeletedException even to its creator")
+    void deletedBeatsOwnEventForTheCreator() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        model.deleteEvent(ALICE, event.eid());
+        assertThrows(EventDeletedException.class, () -> model.addVote(ALICE, event.eid(), Vote.UPVOTE));
     }
 
     @Test

@@ -398,6 +398,9 @@ class SharedCalendarModel {
      *                                  changed
      * @throws EventDeletedException    if the event has already been deleted; nothing is
      *                                  changed
+     * @throws OwnEventVoteException    if {@code uid} created the event; a creator may not
+     *                                  vote on their own event in any way, including
+     *                                  {@link Vote#REMOVE}; nothing is changed
      * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
      *                                  event is a study session, which can only be
      *                                  RSVP'd to (#27, #28); nothing is changed
@@ -406,7 +409,7 @@ class SharedCalendarModel {
      *                                  is changed
      */
     public VoteRecord addVote(UserID uid, EventID eid, Vote vote)
-            throws SQLException, EventDeletedException {
+            throws SQLException, EventDeletedException, OwnEventVoteException {
         Objects.requireNonNull(uid, "uid");
         Objects.requireNonNull(eid, "eid");
         Objects.requireNonNull(vote, "vote");
@@ -416,7 +419,8 @@ class SharedCalendarModel {
                 VoteRecord result = addVote(connection, uid, eid, vote);
                 connection.commit();
                 return result;
-            } catch (SQLException | EventDeletedException | RuntimeException e) {
+            } catch (SQLException | EventDeletedException | OwnEventVoteException
+                    | RuntimeException e) {
                 connection.rollback();
                 throw e;
             }
@@ -429,13 +433,16 @@ class SharedCalendarModel {
      * transaction and must roll back if this throws.
      */
     private static VoteRecord addVote(Connection connection, UserID uid, EventID eid, Vote vote)
-            throws SQLException, EventDeletedException {
+            throws SQLException, EventDeletedException, OwnEventVoteException {
         Event event = getEvent(connection, eid);
         if (event == null) {
             throw new NoSuchElementException("no event with id " + eid.eid());
         }
         if (event.deleted()) {
             throw new EventDeletedException(eid);
+        }
+        if (event.creator().equals(uid)) {
+            throw new OwnEventVoteException(uid, eid);
         }
         if (vote == Vote.DOWNVOTE && event.typeField() instanceof TypeField.StudySession) {
             throw new IllegalArgumentException("study sessions can't be marked for deletion");

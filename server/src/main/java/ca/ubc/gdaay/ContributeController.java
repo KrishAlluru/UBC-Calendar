@@ -2,12 +2,7 @@ package ca.ubc.gdaay;
 
 import java.sql.SQLException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 /**
  * Handles events that users submit from AddView. It lives only on the server and is
@@ -44,7 +39,8 @@ class ContributeController {
     static final Instant SESSION_START = Instant.parse("2026-09-08T07:00:00Z");
     /** The end of the current academic session (exclusive). */
     static final Instant SESSION_END = Instant.parse("2027-05-01T07:00:00Z");
-    private final Map<UserID, Deque<Instant>> proposals;
+    /** Limits how many proposals each user may make. */
+    private final RateLimiter rateLimiter;
     private final SharedCalendarModel model;
     private final Clock clock;
 
@@ -68,7 +64,7 @@ class ContributeController {
     ContributeController(SharedCalendarModel model, Clock clock) {
         this.model = java.util.Objects.requireNonNull(model, "model");
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
-        this.proposals = new HashMap<>();
+        this.rateLimiter = new RateLimiter(MAX_PROPOSALS, RATE_WINDOW_MINUTES, this.clock);
     }
 
     /**
@@ -124,14 +120,11 @@ class ContributeController {
         validateWithinSession(java.util.Objects.requireNonNull(typeFields, "typeFields"));
         //Duplicated events are  checked in addEvent
         //Check rate limits
-        Instant reserved = checkRateLimit(uid);  // the exact time recorded for this proposal
+        Instant reserved = rateLimiter.reserve(uid);   // the time recorded for this proposal
         try {
             return model.addOrEndorseEvent(uid, course, name, typeFields);
         } catch (SQLException | RuntimeException e) {
-            synchronized (proposals) { 
-                // Remove this proposal's own entry, not whichever entry happens to be newest.
-                proposals.get(uid).removeLastOccurrence(reserved);
-            }
+            rateLimiter.release(uid, reserved);   // a failed proposal doesn't count
             throw e;
         }
     }
@@ -158,47 +151,6 @@ class ContributeController {
         }
     }
 
-    /**
-     * Checks {@code uid}'s rate limit and, if they are under it, records a proposal by
-     * {@code uid} at the current time. First forgets every proposal by {@code uid} made
-     * {@value #RATE_WINDOW_MINUTES} minutes or more ago. Then, if {@code uid} still has
-     * {@value #MAX_PROPOSALS} or more recorded proposals, throws without recording;
-     * otherwise records one at the current time (read from {@code clock}).
-     *
-     * <p>The check and the record happen as one step while holding the lock on
-     * {@code proposals}, so concurrent calls for the same user can't both get past the
-     * limit. The caller must remove the recorded time if the proposal then fails, so that
-     * only accepted proposals count.
-     *
-     * <p>Modifies: {@code proposals}
-     *
-     * @param uid the user making a proposal
-     * @return the time recorded for this proposal, which the caller must pass to
-     *         removeLastOccurrence if the proposal then fails
-     * @throws IllegalStateException if {@code uid} has made {@value #MAX_PROPOSALS} or more
-     *                               proposals in the last {@value #RATE_WINDOW_MINUTES}
-     *                               minutes; nothing is recorded in that case
-     */
-    private Instant checkRateLimit(UserID uid) {
-        synchronized (proposals) {
-            Instant now = clock.instant();
-            Instant windowStart = now.minus(Duration.ofMinutes(RATE_WINDOW_MINUTES));
-
-            Deque<Instant> times = proposals.computeIfAbsent(uid, u -> new ArrayDeque<>()); // get uid's deque, creating an empty one if missing
-            // 1. while the oldest time is at or before windowStart, remove it
-            while (!times.isEmpty() && !times.peek().isAfter(windowStart)) {
-                times.pop();
-            }
-            // 2. if times.size() >= MAX_PROPOSALS, throw new IllegalStateException(...)
-            if(times.size() >= MAX_PROPOSALS) {
-                throw new IllegalStateException("Rate limit exceeded, at most " + MAX_PROPOSALS +
-                " proposals per " + RATE_WINDOW_MINUTES + " minutes");
-            }
-            // 3. record this proposal: add now to the end
-            times.add(now);
-            return now;
-        }
-    }
     /** Checks that an optional time is within the current session; null is allowed. */
     private static void validateTime(String what, Instant time) {
         if (time != null && (time.isBefore(SESSION_START) || !time.isBefore(SESSION_END))) {
