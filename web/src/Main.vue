@@ -13,6 +13,8 @@ const month = ref(firstOfMonth(new Date()))
 const openDay = ref(null)
 const filterOpen = ref(false)
 const addOpen = ref(false)
+// the event AddView is modifying, or null while it adds a new one
+const editing = ref(null)
 
 async function request(method, path, body) {
   const response = await fetch(`/api${path}`, {
@@ -40,6 +42,8 @@ function report(error) {
     alert(error.reason ?? 'That request was not valid')
   } else if (error.status === 429) {
     alert('You have added too many events recently. Please wait a few minutes and try again.')
+  } else if (error.status === 403) {
+    alert('Only the person who created this study session can change or delete it')
   } else if (error.status === 410 || error.status === 404) {
     alert('That event no longer exists')
     loadEvents().catch(console.error)
@@ -71,8 +75,70 @@ async function addEvent(draft) {
     report(error)
     return
   }
-  addOpen.value = false
+  closeAdd()
   await loadEvents()
+}
+
+// the server marks the original deadline or exam for deletion itself, so one request is enough
+async function updateEvent(id, draft) {
+  try {
+    await request('PATCH', `/events/${id}`, { event: toApiEvent(draft) })
+  } catch (error) {
+    report(error)
+    return
+  }
+  closeAdd()
+  await loadEvents()
+}
+
+async function deleteEvent(id) {
+  const event = findEvent(id)
+  if (!event || !canDelete(event) || !confirm(`Delete "${event.name}"?`)) {
+    return
+  }
+  try {
+    await request('DELETE', `/events/${id}`)
+  } catch (error) {
+    report(error)
+    return
+  }
+  await loadEvents()
+}
+
+function startAdd() {
+  editing.value = null
+  addOpen.value = true
+}
+
+function startModify(id) {
+  const event = findEvent(id)
+  if (!event || !canModify(event)) {
+    return
+  }
+  editing.value = event
+  addOpen.value = true
+}
+
+function closeAdd() {
+  addOpen.value = false
+  editing.value = null
+}
+
+function submitDraft(draft) {
+  return editing.value ? updateEvent(editing.value.id, draft) : addEvent(draft)
+}
+
+// any user may correct a deadline or exam (#19); only the creator may change a study session (#20)
+function canModify(event) {
+  return event.type !== 'studySession' || event.mine
+}
+
+function canDelete(event) {
+  return event.type === 'studySession' && event.mine
+}
+
+function findEvent(id) {
+  return events.value.find((e) => e.id === id)
 }
 
 async function vote(id, value) {
@@ -167,7 +233,7 @@ onMounted(() => {
     :days="days"
     @select-day="(date) => (openDay = date)"
     @select-filter="filterOpen = true"
-    @select-add="addOpen = true"
+    @select-add="startAdd"
   />
   <DayView
     v-if="openDay"
@@ -176,6 +242,8 @@ onMounted(() => {
     @close="openDay = null"
     @endorse="(id) => vote(id, 1)"
     @mark-delete="(id) => vote(id, -1)"
+    @modify="startModify"
+    @delete="deleteEvent"
   />
   <FilterView
     v-if="filterOpen"
@@ -187,7 +255,7 @@ onMounted(() => {
   <AddView
     v-if="addOpen"
     :courses="courses"
-    @submit="(draft) => addEvent(draft).catch(report)"
-    @cancel="addOpen = false"
+    @submit="(draft) => submitDraft(draft).catch(report)"
+    @cancel="closeAdd"
   />
 </template>
