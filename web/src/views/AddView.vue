@@ -36,7 +36,7 @@ const draft = reactive({
   type: 'deadline',
   whenLocal: '',
   endLocal: '',             //optional end time for exam OR studySession
-  studyFormat: 'physical',   //physical or online for studySession
+  studyFormat: 'inPerson',   //physical or online for studySession
   locationOrLink: ''        
 })
 
