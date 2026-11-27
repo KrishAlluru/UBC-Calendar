@@ -41,11 +41,11 @@ function report(error) {
   if (error.status === 400) {
     alert(error.reason ?? 'That request was not valid')
   } else if (error.status === 429) {
-    alert('You have added too many events recently. Please wait a few minutes and try again.')
+    alert(error.reason ?? 'You have added too many events recently. Please wait a few minutes and try again.')
   } else if (error.status === 403) {
-    alert('Only the person who created this study session can change or delete it')
+    alert(error.reason ?? 'Only the person who created this study session can change or delete it')
   } else if (error.status === 410 || error.status === 404) {
-    alert('That event no longer exists')
+    alert(error.reason ?? 'That event no longer exists')
     loadEvents().catch(console.error)
   } else {
     alert('Something went wrong. Please try again.')
