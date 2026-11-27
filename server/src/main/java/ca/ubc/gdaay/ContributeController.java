@@ -2,12 +2,7 @@ package ca.ubc.gdaay;
 
 import java.sql.SQLException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
 /**
  * Handles events that users submit from AddView. It lives only on the server and is
@@ -44,7 +39,8 @@ class ContributeController {
     static final Instant SESSION_START = Instant.parse("2026-09-08T07:00:00Z");
     /** The end of the current academic session (exclusive). */
     static final Instant SESSION_END = Instant.parse("2027-05-01T07:00:00Z");
-    private final Map<UserID, Deque<Instant>> proposals;
+    /** Limits how many proposals each user may make. */
+    private final RateLimiter rateLimiter;
     private final SharedCalendarModel model;
     private final Clock clock;
 
@@ -68,7 +64,7 @@ class ContributeController {
     ContributeController(SharedCalendarModel model, Clock clock) {
         this.model = java.util.Objects.requireNonNull(model, "model");
         this.clock = java.util.Objects.requireNonNull(clock, "clock");
-        this.proposals = new HashMap<>();
+        this.rateLimiter = new RateLimiter(MAX_PROPOSALS, RATE_WINDOW_MINUTES, this.clock);
     }
 
     /**
@@ -105,8 +101,10 @@ class ContributeController {
      * @param course     the event's course
      * @param name       the event's name
      * @param typeFields the event's type-specific details
-     * @return the newly stored event, or the existing event if the submission was a
-     *         duplicate; in both cases as it is after {@code uid}'s endorsement
+     * @return the stored event as it is after {@code uid}'s endorsement, with
+     *         {@code created} true if it is a new event, or false if the submission was a
+     *         duplicate of an existing event. The route answers {@code 201 Created} when
+     *         {@code created} is true and {@code 200 OK} when it is false.
      * @throws NullPointerException     if any argument is null
      * @throws IllegalArgumentException if the submission fails any validation check other
      *                                  than the rate limit; the message says which check
@@ -115,21 +113,58 @@ class ContributeController {
      * @throws SQLException             if the database cannot be read or written; nothing
      *                                  is stored in that case
      */
-    public Event addEvent(UserID uid, Course course, String name, TypeField typeFields)
+    public Contribution addEvent(UserID uid, Course course, String name, TypeField typeFields)
             throws SQLException {
         Objects.requireNonNull(uid, "uid");
         //Validation of everything else is handled by the Event class and typefield
         validateWithinSession(java.util.Objects.requireNonNull(typeFields, "typeFields"));
         //Duplicated events are  checked in addEvent
         //Check rate limits
-        Instant reserved = checkRateLimit(uid);  // the exact time recorded for this proposal
+        Instant reserved = rateLimiter.reserve(uid);   // the time recorded for this proposal
         try {
-            return model.addEvent(uid, course, name, typeFields);
+            return model.addOrEndorseEvent(uid, course, name, typeFields);
         } catch (SQLException | RuntimeException e) {
-            synchronized (proposals) { 
-                // Remove this proposal's own entry, not whichever entry happens to be newest.
-                proposals.get(uid).removeLastOccurrence(reserved);
-            }
+            rateLimiter.release(uid, reserved);   // a failed proposal doesn't count
+            throw e;
+        }
+    }
+
+    /**
+     * Replaces a deadline or exam with a corrected version on behalf of {@code uid} (#19):
+     * the corrected event is proposed as {@link #addEvent} would propose it, and
+     * {@code uid}'s vote on the original becomes a mark for deletion. See
+     * {@link SharedCalendarModel#replaceEvent} for what happens to the original.
+     *
+     * <p>The corrected event must pass every check of {@link #addEvent}, and the call
+     * counts as one proposal toward {@code uid}'s rate limit. A rejected call does not
+     * count and changes nothing.
+     *
+     * @param uid        the user making the correction
+     * @param eid        the deadline or exam being corrected
+     * @param course     the corrected course
+     * @param name       the corrected name
+     * @param typeFields the corrected details; must be a deadline or exam
+     * @return the corrected event, with {@code created} true if it is new, or false if it
+     *         matched an existing event, which {@code uid} now endorses
+     * @throws java.util.NoSuchElementException if no event has ever had id {@code eid}
+     * @throws EventDeletedException    if the original has been deleted
+     * @throws IllegalArgumentException if the original or typeFields is a study session, or
+     *                                  if the corrected event fails a check of
+     *                                  {@link #addEvent}
+     * @throws IllegalStateException    if {@code uid} has reached the rate limit
+     * @throws NullPointerException     if any argument is null
+     * @throws SQLException             if the database cannot be read or written
+     */
+    public Contribution replaceEvent(UserID uid, EventID eid, Course course, String name, TypeField typeFields)
+            throws SQLException, EventDeletedException {
+        Objects.requireNonNull(uid, "uid");
+        Objects.requireNonNull(eid, "eid");
+        validateWithinSession(Objects.requireNonNull(typeFields, "typeFields"));
+        Instant reserved = rateLimiter.reserve(uid);   // the time recorded for this proposal
+        try {
+            return model.replaceEvent(uid, eid, course, name, typeFields);
+        } catch (SQLException | EventDeletedException | RuntimeException e) {
+            rateLimiter.release(uid, reserved);   // a rejected correction doesn't count
             throw e;
         }
     }
@@ -139,10 +174,13 @@ class ContributeController {
      * present) is within the current academic session.
      *
      * @param typeFields the type-specific details to check
+     * <p>Package-private so UpdateController applies the same check when a study session
+     * is changed.
+     *
      * @throws IllegalArgumentException if any time is before {@link #SESSION_START} or at
      *                                  or after {@link #SESSION_END}
      */
-    private static void validateWithinSession(TypeField typeFields) {
+    static void validateWithinSession(TypeField typeFields) {
         switch (typeFields) {
             case TypeField.Deadline d -> validateTime("due time", d.dueAt());
             case TypeField.Exam e -> {
@@ -156,47 +194,6 @@ class ContributeController {
         }
     }
 
-    /**
-     * Checks {@code uid}'s rate limit and, if they are under it, records a proposal by
-     * {@code uid} at the current time. First forgets every proposal by {@code uid} made
-     * {@value #RATE_WINDOW_MINUTES} minutes or more ago. Then, if {@code uid} still has
-     * {@value #MAX_PROPOSALS} or more recorded proposals, throws without recording;
-     * otherwise records one at the current time (read from {@code clock}).
-     *
-     * <p>The check and the record happen as one step while holding the lock on
-     * {@code proposals}, so concurrent calls for the same user can't both get past the
-     * limit. The caller must remove the recorded time if the proposal then fails, so that
-     * only accepted proposals count.
-     *
-     * <p>Modifies: {@code proposals}
-     *
-     * @param uid the user making a proposal
-     * @return the time recorded for this proposal, which the caller must pass to
-     *         removeLastOccurrence if the proposal then fails
-     * @throws IllegalStateException if {@code uid} has made {@value #MAX_PROPOSALS} or more
-     *                               proposals in the last {@value #RATE_WINDOW_MINUTES}
-     *                               minutes; nothing is recorded in that case
-     */
-    private Instant checkRateLimit(UserID uid) {
-        synchronized (proposals) {
-            Instant now = clock.instant();
-            Instant windowStart = now.minus(Duration.ofMinutes(RATE_WINDOW_MINUTES));
-
-            Deque<Instant> times = proposals.computeIfAbsent(uid, u -> new ArrayDeque<>()); // get uid's deque, creating an empty one if missing
-            // 1. while the oldest time is at or before windowStart, remove it
-            while (!times.isEmpty() && !times.peek().isAfter(windowStart)) {
-                times.pop();
-            }
-            // 2. if times.size() >= MAX_PROPOSALS, throw new IllegalStateException(...)
-            if(times.size() >= MAX_PROPOSALS) {
-                throw new IllegalStateException("Rate limit exceeded, at most " + MAX_PROPOSALS +
-                " proposals per " + RATE_WINDOW_MINUTES + " minutes");
-            }
-            // 3. record this proposal: add now to the end
-            times.add(now);
-            return now;
-        }
-    }
     /** Checks that an optional time is within the current session; null is allowed. */
     private static void validateTime(String what, Instant time) {
         if (time != null && (time.isBefore(SESSION_START) || !time.isBefore(SESSION_END))) {

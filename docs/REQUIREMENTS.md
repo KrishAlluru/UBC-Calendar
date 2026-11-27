@@ -100,6 +100,9 @@ See more: [nasa.gov on requirements](https://www.nasa.gov/reference/appendix-c-h
 * [#61](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/61) All user-submitted text shall be prepared to prevent SQL injection and shall be rendered for other users with escaped strings such that no user provided text may execute arbitrary code.
 * [#62](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/62) The server shall never send a user UUID to any client to prevent spoofing
 
+### Voting
+* [#78](https://github.com/CPEN-221-2026/cpen-221-2026-project-group-1/issues/78) An individual user shall be limited to at most 20 votes per rolling 10-minute window.
+
 ### Other stretch goals
  - Provide an .ics file that users can subscribe to based on their current selection of filters.
  - Provide some notification system?

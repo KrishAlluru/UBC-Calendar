@@ -130,14 +130,15 @@ not required and are ignored if present. Upon successful creation, this returns 
   "event": {...}
 }
 ```
-`400 Bad Request` if the event is malformed or fails validation
-
-`409 Conflict` if a matching event already exists, returning the existing event
+`200 OK` if a matching non-deleted event already exists. No new event is stored; the user is
+recorded as endorsing the existing event instead, and it is returned with that endorsement. The client
+can use this status to tell the user the event already existed.
 ```json
 {
   "event": {...}
 }
 ```
+`400 Bad Request` if the event is malformed or fails validation
 `429 Too Many Requests` if the user exceeds rate limits
 
 ---
@@ -154,6 +155,53 @@ Returns the details for an event with the given `id`.
 `410 Gone` if the specified event with `id` has been deleted.
 
 `404 Not Found` if the specified `id` does not exist
+
+---
+
+### PATCH /events/{id}
+Changes the event with the given `id`. The request body is the same as for `POST /events`, holding
+the event as it should be after the change. What happens depends on the kind of event:
+
+* A study session is changed in place, keeping its `id` and its RSVPs. Only the user who created it
+  may change it (#20), and only into another study session.
+* A deadline or exam is never changed in place (#19). The corrected event is added as if by
+  `POST /events`, counting toward the same rate limit, and this user's vote on the original becomes a
+  mark for deletion. Any user may do this, including the creator, whose automatic endorsement becomes
+  the mark. The corrected event may be a deadline or an exam, but not a study session.
+
+The response holds the event the client should show from now on. For a deadline or exam its `id` is
+different from the one in the URL, unless nothing was changed.
+
+#### Request Body
+```json
+{
+  "event": {...}
+}
+```
+#### Responses
+`200 OK` if a study session was changed, or if a corrected deadline or exam matches an existing
+non-deleted event, which this user is now recorded as endorsing
+```json
+{
+  "event": {...}
+}
+```
+`201 Created` if a corrected deadline or exam was stored as a new event
+```json
+{
+  "event": {...}
+}
+```
+`400 Bad Request` if the event is malformed or fails validation, or if it would change a study session
+into another kind of event or the other way round
+
+`403 Forbidden` if the event is a study session this user did not create
+
+`410 Gone` if the specified event with `id` has been deleted.
+
+`404 Not Found` if the specified `id` does not exist
+
+`429 Too Many Requests` if the event is a deadline or exam and the user exceeds rate limits
 
 ---
 
@@ -174,9 +222,18 @@ and deletion status of the event.
   "score": 1,
   "confirmed": false,
   "deleted": false,
-  "myVote": 1
+  "myVote": 1,
+  "changed": true
 }
 ```
+`changed` is `false` if the vote had no effect: the user voted the same way they already had, or
+removed a vote they did not have.
+
+`403 Forbidden` if the user created the event. A creator endorses their event automatically when it is
+created, and may not vote on it in any other way, including removing that endorsement with `0`.
+
 `410 Gone` if the specified event with `id` has been deleted.
 
 `404 Not Found` if the specified `id` does not exist
+
+`429 Too Many Requests` if the user exceeds rate limits
