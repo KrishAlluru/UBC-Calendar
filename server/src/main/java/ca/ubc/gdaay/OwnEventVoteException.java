@@ -18,7 +18,7 @@ class OwnEventVoteException extends Exception {
      * @param uid the user who tried to vote, the event's creator
      * @param eid the id of the event
      * @throws NullPointerException if uid or eid is null
-     */
+     */ 
     OwnEventVoteException(UserID uid, EventID eid) {
         super("user " + Objects.requireNonNull(uid, "uid").uid() + " created event "
                 + Objects.requireNonNull(eid, "eid").eid() + " and can't vote on it");
@@ -33,7 +33,7 @@ class OwnEventVoteException extends Exception {
         return uid;
     }
 
-    /**
+    /** 
      * @return the id of the event
      */
     EventID eid() {

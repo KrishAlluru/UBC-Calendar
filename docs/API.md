@@ -15,7 +15,7 @@ if the database fails:
 }
 ```
 ## Headers
-All requests require `Accept: application/json` and `POST` requests require `Content-type: application/json`. Any request
+All requests require `Accept: application/json`, and `POST` and `PATCH` requests require `Content-type: application/json`. Any request
 without a valid session cookie (ie, missing or malformed UUID) is assigned a new one with the following response header
 and processed normally:
 
@@ -222,6 +222,28 @@ into another kind of event or the other way round
 
 ---
 
+### DELETE /events/{id}
+Deletes the study session with the given `id`. Only the user who created it may delete it (#20).
+The event is kept in the database with `deleted` set to `true`, as votes do (#40). Deletion is
+permanent: the session no longer appears in `GET /events`, and `GET /events/{id}` answers `410 Gone`.
+Deadlines and exams can't be deleted this way; they are deleted when they have more marks for
+deletion than endorsements (see `POST /events/{id}/vote`).
+
+No request body is needed.
+
+#### Responses
+`204 No Content` if the study session was deleted. The response has no body.
+
+`400 Bad Request` if the event is a deadline or exam, not a study session
+
+`403 Forbidden` if the user did not create the study session
+
+`410 Gone` if the specified event with `id` has already been deleted.
+
+`404 Not Found` if the specified `id` does not exist
+
+---
+
 ### POST /events/{id}/vote
 Specify a new vote for this user to apply to this event, or `0` to remove their vote. Returns the new score, confirmation,
 and deletion status of the event.
@@ -255,22 +277,5 @@ removed a vote they did not have.
 `403 Forbidden` if the user created the event. A creator endorses their event automatically when it is
 created, and may not vote on it in any other way, including removing that endorsement with `0`.
 
----
+`429 Too Many Requests` if the user has voted 20 times in the last 10 minutes (#78)
 
-### DELETE /events/{id}
-Deletes a study session this user created (#20). The event is kept in the database with `deleted`
-set to `true`, as votes do (#40). To change a study session, the client deletes it and adds a new one.
-Deadlines and exams can't be deleted this way; they are deleted by votes.
-
-#### Responses
-`204 No Content` if the study session was deleted
-
-`400 Bad Request` if the event is not a study session
-
-`403 Forbidden` if this user did not create the event
-
-`410 Gone` if the specified event with `id` has been deleted.
-
-`404 Not Found` if the specified `id` does not exist
-
-`429 Too Many Requests` if the user exceeds rate limits

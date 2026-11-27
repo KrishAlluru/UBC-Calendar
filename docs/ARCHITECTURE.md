@@ -129,12 +129,14 @@
 
 ### UpdateController
 
-* This controller manages the deletion of study sessions on SharedCalendarModel. It enforces
-  that only the user who created a study session may delete it. For the MVP there is no edit
-  route: a study session is modified by deleting it and adding a new one.
-* The controller resides only on the server. It is reached by DayView over
-  `DELETE /api/events/{id}`.
-* UpdateController communicates with DayView and SharedCalendarModel:
+* This controller manages the updating of the information and deletion of events on
+  SharedCalendarModel. It enforces that only the user who created a study session may modify
+  or delete it.
+* The controller resides only on the server. It is reached by the views over
+  `PATCH /api/events/{id}` and `DELETE /api/events/{id}`
+* UpdateController communicates with AddView, DayView and SharedCalendarModel:
+  * AddView can ask UpdateController to update a given event's course, name and type-specific
+    fields (`updateEvent(UserID, EventID, Course, String, TypeField)`).
   * DayView can ask UpdateController to delete a study session this user created
     (`deleteEvent(UserID, EventID)`).
   * UpdateController can ask the model to delete a given event, and receives the deleted
