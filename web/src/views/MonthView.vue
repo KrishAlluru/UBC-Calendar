@@ -20,7 +20,7 @@
  *                                 as DayView emits them
  */
 import { ref, computed } from "vue"
-import { Filter, Plus } from "lucide-vue-next"
+import { Filter, Plus } from "@lucide/vue"
 
 import Calendar from "./Calendar.vue"
 import DayView from "./DayView.vue";
@@ -53,7 +53,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'range-change', 'apply-filters', 'select-add', 'close-add', 'submit',
-  'endorse', 'mark-delete', 'mark-done', 'open-link', 'modify', 'delete'
+  'vote', 'mark-done', 'open-link', 'modify', 'delete'
 ])
 
 const openDate = ref(null)
@@ -95,10 +95,8 @@ function applyFilters(filters) {
     <OverlayPanel v-if="openDate || props.addOpen || filterOpen">
       <DayView v-if="openDate"
         @close="openDate = null"
-        @endorse="(id) => emit('endorse', id)"
-        @mark-delete="(id) => emit('mark-delete', id)"
         @mark-done="(id) => emit('mark-done', id)"
-        @open-link="(event) => emit('open-link', event)"
+        @vote="(v) => emit('vote', v)"
         @modify="(id) => emit('modify', id)"
         @delete="(id) => emit('delete', id)"
         :date="openDate"

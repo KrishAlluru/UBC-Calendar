@@ -30,7 +30,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close', 'mark-done', 'vote'])
+const emit = defineEmits(['close', 'mark-done', 'vote', 'delete'])
 
 //The "YY-MM-DD" date parses as UTC and can show the wrong day,
 //so the date is built locally
