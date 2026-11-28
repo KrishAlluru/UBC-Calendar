@@ -53,7 +53,7 @@ class SharedCalendarModel {
 
     /**
      * Creates a model that stores its data in the given database.
-     * 
+     *
      * @param db the database to read from and write to
      * @throws NullPointerException if db is null
      */
@@ -539,9 +539,11 @@ class SharedCalendarModel {
      *                                  changed
      * @throws EventDeletedException    if the event has already been deleted; nothing is
      *                                  changed
-     * @throws OwnEventVoteException    if {@code uid} created the event; a creator may not
-     *                                  vote on their own event in any way, including
-     *                                  {@link Vote#REMOVE}; nothing is changed
+     * @throws OwnEventVoteException    if the event is a study session that {@code uid}
+     *                                  created; its creator is already attending, so they
+     *                                  may not vote on it in any way, including
+     *                                  {@link Vote#REMOVE}; nothing is changed. The creator
+     *                                  of a deadline or exam may vote on it like anyone else
      * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
      *                                  event is a study session, which can only be
      *                                  RSVP'd to (#27, #28); nothing is changed
@@ -582,7 +584,10 @@ class SharedCalendarModel {
         if (event.deleted()) {
             throw new EventDeletedException(eid);
         }
-        if (event.creator().equals(uid)) {
+        // A study session's creator is already attending it (#27), so they can't RSVP again
+        // or take their RSVP back. The creator of a deadline or exam votes like anyone else,
+        // for example to mark their own mistake for deletion.
+        if (event.typeField() instanceof TypeField.StudySession && event.creator().equals(uid)) {
             throw new OwnEventVoteException(uid, eid);
         }
         if (vote == Vote.DOWNVOTE && event.typeField() instanceof TypeField.StudySession) {
