@@ -8,6 +8,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/radio-canada": "^5.3.0",
     "@fullcalendar/interaction": "^6.1.22",
     "@fullcalendar/vue3": "^7.1.5",
     "@lucide/vue": "^1.82.0",

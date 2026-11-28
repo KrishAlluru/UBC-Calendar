@@ -70,6 +70,11 @@ const dayEvents = computed(() => props.events.filter((e) => e.date === openDate.
 function openDayView(date) {
   openDate.value = date
 }
+// add is left out so a stray tap doesn't throw away a half-written event
+function closeOverlay() {
+  openDate.value = null
+  filterOpen.value = false
+}
 function openFilterView() {
   filterOpen.value = true
 }
@@ -85,6 +90,7 @@ function applyFilters(filters) {
     <button class="top-bar-button" @click="openFilterView" aria-label="Filter button">
       <Filter/>
     </button>
+    <span class="brand">UBC Deadlines</span>
     <button class="top-bar-button" @click="emit('select-add')" aria-label="Add item button">
       <Plus/>
     </button>
@@ -97,7 +103,7 @@ function applyFilters(filters) {
       :events="props.events"
     />
 
-    <OverlayPanel v-if="openDate || props.addOpen || filterOpen">
+    <OverlayPanel v-if="openDate || props.addOpen || filterOpen" @close="closeOverlay">
       <DayView v-if="openDate"
         @close="openDate = null"
         @mark-done="(id, completed) => emit('mark-done', id, completed)"
@@ -129,13 +135,24 @@ function applyFilters(filters) {
 .top-bar {
   display: flex;
   justify-content: space-between;
-  padding-bottom: 5px;
+  padding: 6px 8px;
+  background: var(--app-primary);
+  border-bottom: var(--app-stripe);
+  color: var(--app-primary-fg);
 }
+.brand {
+  align-self: center;
+  font-size: var(--app-text-body);
+  font-weight: var(--app-weight-strong);
+  letter-spacing: 0.02em;
+}
+
 .top-bar-button {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--app-radius-sm);
   background-color: transparent;
+  color: inherit;
   border: none;
   display: flex;
   align-items: center;
@@ -146,6 +163,7 @@ function applyFilters(filters) {
 }
 
 .top-bar-button:hover {
-  background-color: rgba(0, 0, 0, 0.08);
+  background-color: rgb(255 255 255 / 12%);
+  border-color: transparent;
 }
 </style>
