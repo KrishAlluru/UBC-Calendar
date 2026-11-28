@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,10 +46,10 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class VoteControllerTest {
 
-    private static final UserID ALICE = new UserID(1);   // creates the events
-    private static final UserID BOB = new UserID(2);
-    private static final UserID CAROL = new UserID(3);
-    private static final UserID DAVE = new UserID(4);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));   // creates the events
+    private static final UserID BOB = new UserID(new UUID(0, 2));
+    private static final UserID CAROL = new UserID(new UUID(0, 3));
+    private static final UserID DAVE = new UserID(new UUID(0, 4));
 
     private static final Instant NOV_20 = Instant.parse("2026-11-21T06:59:00Z");
     private static final Instant NOW = Instant.parse("2026-11-16T12:00:00Z");
@@ -179,7 +180,7 @@ class VoteControllerTest {
 
     @Test
     void anyUserIdIsAccepted() {
-        assertDoesNotThrow(() -> controller.voteForEvent(new UserID(987654), deadline("MP1").eid(), Vote.UPVOTE));
+        assertDoesNotThrow(() -> controller.voteForEvent(new UserID(new UUID(0, 987654)), deadline("MP1").eid(), Vote.UPVOTE));
     }
 
     @Test
@@ -229,12 +230,21 @@ class VoteControllerTest {
     }
 
     @Test
-    void creatorCannotVoteOnOwnEventInAnyWay() throws SQLException {
-        Event e = deadline("MP1");
+    void creatorCannotVoteOnOwnStudySessionInAnyWay() throws SQLException {
+        Event s = studySession("Review");
         for (Vote vote : Vote.values()) {
-            assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, e.eid(), vote));
+            assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, s.eid(), vote));
         }
-        assertEquals(Map.of(ALICE, Vote.UPVOTE), model.getEvent(e.eid()).votes());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), model.getEvent(s.eid()).votes());
+    }
+
+    @Test
+    void creatorCanVoteOnOwnDeadline() throws Exception {
+        Event e = deadline("MP1");
+        VoteRecord r = controller.voteForEvent(ALICE, e.eid(), Vote.DOWNVOTE);
+        assertTrue(r.changed());
+        assertEquals(Vote.DOWNVOTE, r.myVote());
+        assertTrue(r.deleted());   // Alice's endorsement became a mark: -1 < 0 (#40)
     }
 
     @Test
@@ -327,7 +337,7 @@ class VoteControllerTest {
 
     @Test
     void ownEventVotesDoNotCount() throws Exception {
-        EventID own = deadline("MP1").eid();
+        EventID own = studySession("Review").eid();
         for (int i = 0; i < VoteController.MAX_PROPOSALS; i++) {
             assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, own, Vote.UPVOTE));
         }
@@ -403,7 +413,7 @@ class VoteControllerTest {
         try {
             List<Future<VoteRecord>> results = new ArrayList<>();
             for (int i = 0; i < users; i++) {
-                UserID who = new UserID(100 + i);
+                UserID who = new UserID(new UUID(0, 100 + i));
                 results.add(pool.submit(() -> controller.voteForEvent(who, eid, Vote.UPVOTE)));
             }
             for (Future<VoteRecord> result : results) {

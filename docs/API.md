@@ -1,8 +1,12 @@
 # API
-All API endpoints are accessible at `https://ubcdeadlines.ca
-/api/`. Only requests over `https` are accepted.
+This file is the source of truth for routes, fields, status codes and the session cookie. Server and client
+code follow it; a pull request that changes either side of the wire format changes this file too. Rules
+about what is valid (lengths, times, courses) live in docs/REQUIREMENTS.md and are linked by number here.
 
-All error codes use the following format:
+All API endpoints are accessible at `https://ubcdeadlines.ca/api/`. Only requests over `https` are accepted.
+
+All error codes use the following format, and any request may also answer `500 Internal Server Error`
+if the database fails:
 
 `400 Bad Request`
 ```json
@@ -11,11 +15,11 @@ All error codes use the following format:
 }
 ```
 ## Headers
-All requests require `Accept: application/json` and `POST`/`PATCH` requests require `Content-type: application/json`. Any request
+All requests require `Accept: application/json`, and `POST` and `PATCH` requests require `Content-type: application/json`. Any request
 without a valid session cookie (ie, missing or malformed UUID) is assigned a new one with the following response header
 and processed normally:
 
-`Set-Cookie: session={token}; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`
+`Set-Cookie: session={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=31536000`
 
 ## Types
 All events have the following fields:
@@ -24,20 +28,23 @@ All events have the following fields:
   "id": 0,
   "name": "Sample Event",
   "type": "deadline" | "exam" | "studySession",
-  "course": "CPEN100",
+  "course": "CPEN221",
   "deleted": false,
-  
-  ? --- These fields TBD --- ?
   "score": 0,
   "confirmed": false,
   "myVote": 0,
-  ? ------------------------ ?
-  
+  "mine": false,
   "typeFields": {
     ...
   }
 }
 ```
+* `score` is endorsements minus marks for deletion. A study session can't be marked for deletion, so its
+  score is the number of people attending.
+* `confirmed` follows #41.
+* `myVote` is this user's own vote: `1` endorse or attend, `-1` mark for deletion, `0` none.
+* `mine` is `true` when this user created the event. The creator's user id itself is never sent (#62).
+
 Deadlines have the following `typeFields`:
 ```json
 "typeFields": {
@@ -99,9 +106,11 @@ does not restrict it. Events are sorted by time, then by `id`.
 | `before` | A date, `?before=2026-01-01`. Returns events strictly before it. | No upper bound |
 | `confirmed` | `true` or `false`. `?confirmed=true` returns only confirmed events; `false` returns events whether or not they are confirmed. | `false` |
 
-The date specified in `?after=` must be before or equal to the date specified in `?before=`, otherwise the returned list will be empty.
+Dates are UTC days, so a client showing a local month should ask for a day extra on each side and place
+events by their local time. The date specified in `?after=` must be before or equal to the date specified
+in `?before=`, otherwise the returned list will be empty.
 
-Events the user marked as completed are always returned; the client hides them if the user chooses to.
+Completion is stored only on the user's device (#29), so the server returns completed events like any other and the client hides them if the user chooses to.
 
 #### Responses
 `200 OK`
@@ -110,11 +119,17 @@ Events the user marked as completed are always returned; the client hides them i
   "events": [...]
 }
 ```
+`400 Bad Request` if a course, type, date or `confirmed` value is not one of the values above
+
 ---
 
 ### POST /events
-Specifies a new event to be added to the database. The `id`, `score`, `myVote` and `confirmed` fields are
-not required and are ignored if present. Upon successful creation, this returns the event as stored in the database.
+Specifies a new event to be added to the database. The `id`, `deleted`, `score`, `confirmed`, `myVote` and
+`mine` fields are not required and are ignored if present. Upon successful creation, this returns the event as stored in the database.
+
+Every time in `typeFields` (`dueAt`, `startAt`, and `endAt` if present) must fall within the current academic
+session, UBC Winter Session 2026: at or after `2026-09-08T07:00:00Z` and before `2027-05-01T07:00:00Z`
+(8 September 2026 to the end of 30 April 2027, Vancouver time). Any other time is rejected with `400 Bad Request`.
 
 #### Request Body
 ```json
@@ -130,7 +145,7 @@ not required and are ignored if present. Upon successful creation, this returns 
   "event": {...}
 }
 ```
-`200 OK` if a matching non-deleted event already exists. No new event is stored; the user is
+`200 OK` if a matching non-deleted event already exists (#18). No new event is stored; the user is
 recorded as endorsing the existing event instead, and it is returned with that endorsement. The client
 can use this status to tell the user the event already existed.
 ```json
@@ -138,7 +153,9 @@ can use this status to tell the user the event already existed.
   "event": {...}
 }
 ```
-`400 Bad Request` if the event is malformed or fails validation
+`400 Bad Request` if the event is malformed or breaks a rule in docs/REQUIREMENTS.md (#21, #22, #23,
+#47, #48, #54)
+
 `429 Too Many Requests` if the user exceeds rate limits
 
 ---
@@ -205,6 +222,28 @@ into another kind of event or the other way round
 
 ---
 
+### DELETE /events/{id}
+Deletes the study session with the given `id`. Only the user who created it may delete it (#20).
+The event is kept in the database with `deleted` set to `true`, as votes do (#40). Deletion is
+permanent: the session no longer appears in `GET /events`, and `GET /events/{id}` answers `410 Gone`.
+Deadlines and exams can't be deleted this way; they are deleted when they have more marks for
+deletion than endorsements (see `POST /events/{id}/vote`).
+
+No request body is needed.
+
+#### Responses
+`204 No Content` if the study session was deleted. The response has no body.
+
+`400 Bad Request` if the event is a deadline or exam, not a study session
+
+`403 Forbidden` if the user did not create the study session
+
+`410 Gone` if the specified event with `id` has already been deleted.
+
+`404 Not Found` if the specified `id` does not exist
+
+---
+
 ### POST /events/{id}/vote
 Specify a new vote for this user to apply to this event, or `0` to remove their vote. Returns the new score, confirmation,
 and deletion status of the event.
@@ -229,11 +268,16 @@ and deletion status of the event.
 `changed` is `false` if the vote had no effect: the user voted the same way they already had, or
 removed a vote they did not have.
 
-`403 Forbidden` if the user created the event. A creator endorses their event automatically when it is
-created, and may not vote on it in any other way, including removing that endorsement with `0`.
+`400 Bad Request` if `vote` is not `-1`, `0` or `1`, or if it is `-1` on a study session
 
 `410 Gone` if the specified event with `id` has been deleted.
 
 `404 Not Found` if the specified `id` does not exist
 
-`429 Too Many Requests` if the user exceeds rate limits
+`403 Forbidden` if the event is a study session this user created. Its creator is attending it from the
+moment it is created, and may not vote on it in any other way, including removing that RSVP with `0`.
+The creator of a deadline or exam may vote on it like anyone else; for example, they can mark their own
+mistake for deletion with `-1`.
+
+`429 Too Many Requests` if the user has voted 20 times in the last 10 minutes (#78)
+

@@ -1,12 +1,5 @@
 package ca.ubc.gdaay;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.net.URI;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -14,10 +7,17 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,8 +41,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class FilteredControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     private static final Instant T10 = Instant.parse("2026-12-01T10:00:00Z");
     private static final Instant T11 = Instant.parse("2026-12-01T11:00:00Z");
@@ -206,8 +206,8 @@ class FilteredControllerTest {
         Event kept = addDeadline("MP1", Course.CPEN221, T10);
         Event gone = addDeadline("MP2", Course.CPEN221, T11);
         // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
-        model.addVote(new UserID(901), gone.eid(), Vote.DOWNVOTE);
-        model.addVote(new UserID(902), gone.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), gone.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), gone.eid(), Vote.DOWNVOTE);
         assertEquals(ids(kept), ids(controller.getEvents(EventQuery.all())));
     }
 
@@ -285,8 +285,8 @@ class FilteredControllerTest {
         List<Event> before = controller.getEvents(EventQuery.all());
 
         // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
-        model.addVote(new UserID(901), e.eid(), Vote.DOWNVOTE);
-        model.addVote(new UserID(902), e.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), e.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), e.eid(), Vote.DOWNVOTE);
         addDeadline("MP2", Course.CPEN221, T11);
 
         // The earlier result is unchanged by later changes to the database...

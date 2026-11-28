@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -19,9 +20,9 @@ import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,8 +55,8 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ContributeControllerTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
 
     /** Inside the current academic session. */
     private static final Instant NOV_20 = Instant.parse("2026-11-21T06:59:00Z");
@@ -342,8 +343,8 @@ class ContributeControllerTest {
     void resubmittingADeletedEventIsReportedAsCreated() throws Exception {
         Event old = propose(ALICE, "MP1");
         // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
-        model.addVote(new UserID(901), old.eid(), Vote.DOWNVOTE);
-        model.addVote(new UserID(902), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), old.eid(), Vote.DOWNVOTE);
         Contribution c = controller.addEvent(BOB, Course.CPEN221, "MP1", deadline(NOV_20));
         assertTrue(c.created());
         assertNotEquals(old.eid(), c.event().eid());
@@ -356,7 +357,7 @@ class ContributeControllerTest {
         try {
             List<Future<Contribution>> results = new ArrayList<>();
             for (int i = 0; i < users; i++) {
-                UserID who = new UserID(100 + i);
+                UserID who = new UserID(new UUID(0, 100 + i));
                 results.add(pool.submit(() -> controller.addEvent(who, Course.CPEN221, "MP1", deadline(NOV_20))));
             }
             int created = 0;
@@ -400,8 +401,8 @@ class ContributeControllerTest {
     void duplicateOfDeletedEventCreatesNewEvent() throws Exception {
         Event old = propose(ALICE, "MP1");
         // Two marks outnumber the creator's endorsement, so the event is deleted (#40).
-        model.addVote(new UserID(901), old.eid(), Vote.DOWNVOTE);
-        model.addVote(new UserID(902), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), old.eid(), Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), old.eid(), Vote.DOWNVOTE);
         Event fresh = propose(BOB, "MP1");
         assertNotEquals(old.eid(), fresh.eid());
         assertEquals(BOB, fresh.creator());

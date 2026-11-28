@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -63,10 +65,10 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class SharedCalendarModelTest {
 
-    private static final UserID ALICE = new UserID(1);
-    private static final UserID BOB = new UserID(2);
-    private static final UserID CAROL = new UserID(3);
-    private static final UserID DAVE = new UserID(4);
+    private static final UserID ALICE = new UserID(new UUID(0, 1));
+    private static final UserID BOB = new UserID(new UUID(0, 2));
+    private static final UserID CAROL = new UserID(new UUID(0, 3));
+    private static final UserID DAVE = new UserID(new UUID(0, 4));
 
     // Times in UTC. Vancouver is UTC-7, so midnight Nov 1 there is 07:00 UTC.
     private static final Instant NOV_1 = Instant.parse("2026-11-01T07:00:00Z");
@@ -107,8 +109,8 @@ class SharedCalendarModelTest {
      * endorsement (#40). deleteEvent can't be used, because it only deletes study sessions.
      */
     private void deleteByVotes(EventID eid) throws Exception {
-        model.addVote(new UserID(901), eid, Vote.DOWNVOTE);
-        model.addVote(new UserID(902), eid, Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 901)), eid, Vote.DOWNVOTE);
+        model.addVote(new UserID(new UUID(0, 902)), eid, Vote.DOWNVOTE);
     }
 
     private List<Event> everything() throws SQLException {
@@ -211,7 +213,7 @@ class SharedCalendarModelTest {
         Event original = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
 
         assertEquals(original.eid(), addDeadline(BOB, "mp 3", Course.CPEN221, NOV_20).eid());
-        assertEquals(original.eid(), addDeadline(new UserID(3), "M.P.3", Course.CPEN221, NOV_20).eid());
+        assertEquals(original.eid(), addDeadline(new UserID(new UUID(0, 3)), "M.P.3", Course.CPEN221, NOV_20).eid());
         assertEquals(1, everything().size());
     }
 
@@ -739,25 +741,54 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("the creator can't vote on their own event in any way, and nothing changes")
-    void creatorCannotVoteOnOwnEvent() throws Exception {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+    @DisplayName("the creator can't vote on their own study session in any way, and nothing changes")
+    void creatorCannotVoteOnOwnStudySession() throws Exception {
+        Event session = addSession(ALICE, "Study");
 
         for (Vote vote : Vote.values()) {   // UPVOTE, DOWNVOTE and REMOVE
-            assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), vote));
+            assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, session.eid(), vote));
         }
 
-        Event after = model.getEvent(event.eid());
-        assertEquals(Map.of(ALICE, Vote.UPVOTE), after.votes()); // the automatic endorsement stays
+        Event after = model.getEvent(session.eid());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), after.votes()); // the automatic RSVP stays
         assertFalse(after.deleted());
     }
 
     @Test
-    @DisplayName("other users can still vote on an event its creator can't")
+    @DisplayName("other users can still RSVP to a study session its creator can't vote on")
     void othersCanVoteWhereCreatorCannot() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, session.eid(), Vote.UPVOTE));
+        assertEquals(2, model.addVote(BOB, session.eid(), Vote.UPVOTE).score());
+    }
+
+    @Test
+    @DisplayName("the creator of a deadline can vote on it like anyone else")
+    void creatorCanVoteOnOwnDeadline() throws Exception {
         Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
-        assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), Vote.UPVOTE));
-        assertEquals(2, model.addVote(BOB, event.eid(), Vote.UPVOTE).score());
+
+        assertFalse(model.addVote(ALICE, event.eid(), Vote.UPVOTE).changed());   // already endorsed
+        VoteRecord removed = model.addVote(ALICE, event.eid(), Vote.REMOVE);
+        assertTrue(removed.changed());
+        assertEquals(0, removed.score());
+        assertFalse(removed.deleted());   // no marks, so not more marks than endorsements
+    }
+
+    @Test
+    @DisplayName("the creator can mark their own deadline for deletion, which deletes it")
+    void creatorCanMarkOwnDeadlineForDeletion() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        VoteRecord record = model.addVote(ALICE, event.eid(), Vote.DOWNVOTE);
+        assertEquals(-1, record.score());   // their endorsement became a mark
+        assertTrue(record.deleted());       // more marks than endorsements (#40)
+    }
+
+    @Test
+    @DisplayName("the creator of an exam can vote on it like anyone else")
+    void creatorCanVoteOnOwnExam() throws Exception {
+        Event exam = model.addEvent(ALICE, Course.MATH253, "Midterm",
+                new TypeField.Exam(NOV_20, null, "HEBB 100"));
+        assertDoesNotThrow(() -> model.addVote(ALICE, exam.eid(), Vote.REMOVE));
     }
 
     @Test
@@ -913,7 +944,7 @@ class SharedCalendarModelTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<Event>> results = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            UserID user = new UserID(100 + i);
+            UserID user = new UserID(new UUID(0, 100 + i));
             results.add(pool.submit(() -> addDeadline(user, "MP3", Course.CPEN221, NOV_20)));
         }
         for (Future<Event> result : results) {
@@ -934,7 +965,7 @@ class SharedCalendarModelTest {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<VoteRecord>> results = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
-            UserID voter = new UserID(100 + i);
+            UserID voter = new UserID(new UUID(0, 100 + i));
             results.add(pool.submit(() -> model.addVote(voter, event.eid(), Vote.UPVOTE)));
         }
         for (Future<VoteRecord> result : results) {
@@ -950,13 +981,13 @@ class SharedCalendarModelTest {
     void concurrentMarksDeleteExactlyOnce() throws Exception {
         Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
         for (int i = 0; i < 4; i++) {
-            model.addVote(new UserID(10 + i), event.eid(), Vote.UPVOTE); // 5 endorsements in all
+            model.addVote(new UserID(new UUID(0, 10 + i)), event.eid(), Vote.UPVOTE); // 5 endorsements in all
         }
 
         ExecutorService pool = Executors.newFixedThreadPool(8);
         List<Future<VoteRecord>> results = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            UserID marker = new UserID(100 + i);
+            UserID marker = new UserID(new UUID(0, 100 + i));
             results.add(pool.submit(() -> model.addVote(marker, event.eid(), Vote.DOWNVOTE)));
         }
         int accepted = 0;

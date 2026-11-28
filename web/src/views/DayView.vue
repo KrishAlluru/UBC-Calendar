@@ -30,7 +30,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close', 'open-link', 'mark-done', 'endorse', 'mark-delete'])
+const emit = defineEmits(['close', 'mark-done', 'vote', 'delete'])
 
 //The "YY-MM-DD" date parses as UTC and can show the wrong day,
 //so the date is built locally
@@ -51,9 +51,6 @@ const displayDate = computed( () => {
   })
 })
 
-function close() {
-  emit('close')
-}
 </script>
 
 <template>
@@ -66,15 +63,14 @@ function close() {
       <li v-for="event in props.events" :key="event.id">
         <EventView 
           :event="event"
-          @open-link="emit('open-link', event)"
           @mark-done="emit('mark-done', event.id)"
-          @endorse="emit('endorse', event.id)"
-          @mark-delete="emit('mark-delete', event.id)"
+          @vote="$emit('vote', { eventId: event.id, vote: $event })"
+          @delete="emit('delete', event.id)"
         />
       </li>
     </ul>
 
-    <button type="button" @click="close">Close</button>
+    <button type="button" @click="emit('close')">Close</button>
   </section>
 </template>
 

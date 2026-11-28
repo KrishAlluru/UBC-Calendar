@@ -8,10 +8,17 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fullcalendar/interaction": "^6.1.22",
+    "@fullcalendar/vue3": "^7.1.5",
+    "@lucide/vue": "^1.82.0",
+    "temporal-polyfill": "^1.0.8",
     "vue": "^3.5.44"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.10",
     "vite": "^8.3.5"
+  },
+  "allowScripts": {
+    "fsevents@2.3.3": true
   }
 }
