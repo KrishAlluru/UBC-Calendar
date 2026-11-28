@@ -121,9 +121,10 @@ public class VoteController {
      * @throws IllegalStateException    if {@code uid} has already made
      *                                  {@value #MAX_PROPOSALS} votes in the last
      *                                  {@value #RATE_WINDOW_MINUTES} minutes
-     * @throws OwnEventVoteException    if {@code uid} created the event; a creator may not
-     *                                  vote on their own event in any way, including
-     *                                  {@link Vote#REMOVE}
+     * @throws OwnEventVoteException    if the event is a study session that {@code uid}
+     *                                  created; its creator may not vote on it in any way,
+     *                                  including {@link Vote#REMOVE}. The creator of a
+     *                                  deadline or exam may vote on it like anyone else
      * @throws NoSuchElementException   if no event has ever had id {@code eid}
      * @throws EventDeletedException    if the event was already deleted before this vote
      * @throws IllegalArgumentException if {@code vote} is {@link Vote#DOWNVOTE} and the
