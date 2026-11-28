@@ -7,6 +7,7 @@
  *   events:          object[]  events to display in the calendar, each with a local `date`
  *   selectedCourses: string[]  the applied course filter, passed to FilterView
  *   selectedTypes:   string[]  the applied type filter, passed to FilterView
+ *   showCompleted:   boolean   whether completed events are shown, passed to FilterView
  *   addOpen:         boolean   whether AddView is shown; the parent decides, since it closes
  *                              only once the server accepts the event
  *
@@ -16,7 +17,7 @@
  *   select-add()                  the user asked to add an event
  *   close-add()                   the user cancelled AddView
  *   submit(draft)                 as AddView emits it
- *   endorse(id), mark-delete(id), mark-done(id), open-link(event), modify(id), delete(id)
+ *   vote(id, vote), mark-done(id, completed), open-link(event), delete(id)
  *                                 as DayView emits them
  */
 import { ref, computed } from "vue"
@@ -44,6 +45,10 @@ const props = defineProps({
   selectedTypes: {
     type: Array,
     default: () => ['deadline', 'exam', 'studySession']
+  },
+  showCompleted: {
+    type: Boolean,
+    default: true
   },
   addOpen: {
     type: Boolean,
@@ -101,7 +106,7 @@ function applyFilters(filters) {
     <OverlayPanel v-if="openDate || props.addOpen || filterOpen" @close="closeOverlay">
       <DayView v-if="openDate"
         @close="openDate = null"
-        @mark-done="(id) => emit('mark-done', id)"
+        @mark-done="(id, completed) => emit('mark-done', id, completed)"
         @vote="(v) => emit('vote', v)"
         @modify="(id) => emit('modify', id)"
         @delete="(id) => emit('delete', id)"
@@ -118,6 +123,7 @@ function applyFilters(filters) {
         :courses="props.courses"
         :selected-courses="props.selectedCourses"
         :selected-types="props.selectedTypes"
+        :show-completed="props.showCompleted"
         @cancel="filterOpen = false"
         @apply-filters="applyFilters"
       />

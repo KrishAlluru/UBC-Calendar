@@ -3,17 +3,17 @@
  * DayView: shows all events for one day.
  *
  * Props:
- *   date: string     the day to show, as 'YYYY-MM-DD' in the user's local time
- *   events: Event[]  events on that day that already pass the user's filters
- *                    (the parent does the filtering)
+ *   date: string            the day to show, as 'YYYY-MM-DD' in the user's local time
+ *   events: object[]        events on that day that already pass the user's filters
+ *                           (the parent does the filtering)
  *
  * Emits:
- *   close()            the user dismissed the view
- *   open-link(event)   the whole event, so the parent can check the link
- *                      against the verified domains (#36)
- *   mark-done(id)      event.id
- *   endorse(id)        event.id
- *   mark-delete(id)    event.id
+ *   close()                 the user dismissed the view
+ *   delete(id)              id: event.id;
+ *                           request the event to be deleted
+ *   mark-done(id, completed) id: event.id; completed: requested completed state
+ *   vote({eventId, vote})   eventId: event.id, vote: 1 | 0 | -1;
+ *                           set the user's vote for the event
  */
 
 import { computed } from 'vue';
@@ -66,8 +66,8 @@ const displayDate = computed(() => day.value
       <li v-for="event in props.events" :key="event.id">
         <EventView
           :event="event"
-          @mark-done="emit('mark-done', event.id)"
-          @vote="(v) => emit('vote', { eventId: event.id, vote: v })"
+          @mark-done="(completed) => emit('mark-done', event.id, completed)"
+          @vote="$emit('vote', { eventId: event.id, vote: $event })"
           @delete="emit('delete', event.id)"
         />
       </li>

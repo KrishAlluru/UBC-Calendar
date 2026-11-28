@@ -1,6 +1,19 @@
 <script setup>
+/**
+ * EventView: represents a single interactive event card to be displayed in DayView.
+ *
+ * Props:
+ *   event: object      the data to generate this interactive event card
+ *
+ * Emits:
+ *   mark-done(completed)  requested completed state
+ *   vote(vote)         vote: 1 | 0 | -1;
+ *                      set the user's vote
+ *   delete()           request to delete the event
+ */
 import { computed } from 'vue';
 import { ThumbsUp, ThumbsDown, Trash, TriangleAlert, Users, FileText, Clock, CheckCheck, Circle, CircleCheck } from '@lucide/vue';
+
 
 const props = defineProps({
   event: {
@@ -89,7 +102,7 @@ function openLink(link) {
         class="done"
         :aria-pressed="Boolean(fields.completed)"
         :aria-label="fields.completed ? 'Mark not done' : 'Mark done'"
-        @click="emit('mark-done')"
+        @click="emit('mark-done', !props.event.typeFields.completed)"
       >
         <CircleCheck v-if="fields.completed" :size="20" />
         <Circle v-else :size="20" />

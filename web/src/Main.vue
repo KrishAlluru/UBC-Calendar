@@ -5,10 +5,68 @@ import MonthView from './views/MonthView.vue'
 
 const ALL_TYPES = ['deadline', 'exam', 'studySession']
 const DAY_MS = 86_400_000
+const FILTERS_STORAGE_KEY = 'cpen221-calendar-filters'
+const COMPLETED_EVENTS_STORAGE_KEY = 'cpen221-calendar-completed-events'
+
+function readFilters() {
+  const defaults = {
+    selectedCourses: [],
+    selectedTypes: [...ALL_TYPES],
+    showCompleted: true
+  }
+  try {
+    const stored = localStorage.getItem(FILTERS_STORAGE_KEY)
+    if (stored === null) {
+      return defaults
+    }
+    const filters = JSON.parse(stored)
+    if (
+      !Array.isArray(filters.selectedCourses) ||
+      !filters.selectedCourses.every((course) => typeof course === 'string') ||
+      !Array.isArray(filters.selectedTypes) ||
+      !filters.selectedTypes.every((type) => ALL_TYPES.includes(type)) ||
+      typeof filters.showCompleted !== 'boolean'
+    ) {
+      throw new Error('Saved calendar filters have an invalid format')
+    }
+    return filters
+  } catch (error) {
+    console.error('Unable to load saved calendar filters', error)
+    return defaults
+  }
+}
+
+function readCompletedEventIds() {
+  try {
+    const stored = localStorage.getItem(COMPLETED_EVENTS_STORAGE_KEY)
+    if (stored === null) {
+      return new Set()
+    }
+    const ids = JSON.parse(stored)
+    if (!Array.isArray(ids) || !ids.every((id) => Number.isInteger(id) && id > 0)) {
+      throw new Error('Saved completed events have an invalid format')
+    }
+    return new Set(ids)
+  } catch (error) {
+    console.error('Unable to load saved completed events', error)
+    return new Set()
+  }
+}
+
+function saveToStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch (error) {
+    console.error(`Unable to save calendar data (${key})`, error)
+  }
+}
 
 const courses = ref([])
-const selectedCourses = ref([])
-const selectedTypes = ref(ALL_TYPES)
+const filters = readFilters()
+const selectedCourses = ref(filters.selectedCourses)
+const selectedTypes = ref(filters.selectedTypes)
+const showCompleted = ref(filters.showCompleted)
+const completedEventIds = ref(readCompletedEventIds())
 const events = ref([])
 // the local days the calendar shows, { start, end } with end exclusive, set by MonthView
 const range = ref(null)
@@ -187,7 +245,24 @@ function utc(localDateTime) {
 function applyFilters(chosen) {
   selectedCourses.value = chosen.courses
   selectedTypes.value = chosen.types
+  showCompleted.value = chosen.showCompleted
+  saveToStorage(FILTERS_STORAGE_KEY, {
+    selectedCourses: selectedCourses.value,
+    selectedTypes: selectedTypes.value,
+    showCompleted: showCompleted.value
+  })
   loadEvents().catch(console.error)
+}
+
+function markDone(id, completedState) {
+  const completed = new Set(completedEventIds.value)
+  if (completedState) {
+    completed.add(id)
+  } else {
+    completed.delete(id)
+  }
+  completedEventIds.value = completed
+  saveToStorage(COMPLETED_EVENTS_STORAGE_KEY, [...completed])
 }
 
 function changeRange(newRange) {
@@ -198,13 +273,14 @@ function changeRange(newRange) {
 // fullcalendar needs a title and a local date; the times are shown as local HH:MM
 const calendarEvents = computed(() => events.value.map((e) => {
   const fields = { ...e.typeFields }
+  fields.completed = completedEventIds.value.has(e.id)
   for (const key of ['dueAt', 'startAt', 'endAt']) {
     if (fields[key]) {
       fields[key] = localTime(fields[key])
     }
   }
   return { ...e, title: e.name, date: localDate(e.typeFields.dueAt ?? e.typeFields.startAt), typeFields: fields }
-}))
+}).filter((e) => showCompleted.value || !e.typeFields.completed))
 
 function localDate(utcTime) {
   const time = new Date(utcTime)
@@ -235,9 +311,11 @@ onMounted(() => {
     :events="calendarEvents"
     :selected-courses="selectedCourses"
     :selected-types="selectedTypes"
+    :show-completed="showCompleted"
     :add-open="addOpen"
     @range-change="changeRange"
     @apply-filters="applyFilters"
+    @mark-done="markDone"
     @select-add="startAdd"
     @close-add="closeAdd"
     @submit="(draft) => submitDraft(draft).catch(report)"
