@@ -1,4 +1,7 @@
 <script setup>
+import { ref } from 'vue';
+import { ThumbsUp, ThumbsDown, Trash, ShieldCheck, TriangleAlert } from '@lucide/vue';
+
 const props = defineProps({
   event: {
     type: Object,
@@ -6,24 +9,50 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(["open-link", "mark-done", "endorse", "mark-delete"])
+const emit = defineEmits(["mark-done", "vote", "delete"])
 
-
-function openLink() {
-  emit("open-link")
+const voteStates = {
+  NONE: 0,
+  ENDORSE: 1,
+  DELETE: -1
 }
 
-function markDone() {
-  emit("mark-done")
+// Interprets input from the toggleable buttons to a single vote
+// Requires: param button is either voteButtons.ENDORSE or voteButtons.DELETE
+function select(button) {
+  // If the selected button is pressed again, clear vote
+  if (props.event.myVote === button) {
+    emit("vote", voteStates.NONE)
+  }
+  // Otherwise, accept as is
+  else {
+    emit("vote", button)
+  }
 }
 
-function endorse() {
-  emit("endorse")
+const trustedSites = [
+  "ubc.ca",
+  "ubc.ca1.qualtrics.com",
+  "us.prairielearn.com",
+  "us.prairietest.com",
+  "classroom50.org"
+]
+
+// Returns true if the url matches the list of trusted sites (see above); false otherwise
+function checkLink(link) {
+  console.log(link)
+  try { var url = new URL(link) } catch (e) { console.log(e); return false }
+  console.log(url)
+  if (url.protocol !== "https:") return false
+  return trustedSites.some( (p) => (url.hostname === p || url.hostname.endsWith("." + p)))
 }
 
-function markDelete() {
-  emit("mark-delete")
+function openLink(link) {
+  if (checkLink(link) || confirm("Are you sure you want to follow this link?\n" + link)) {
+    window.open(link, '_blank', 'noopener,noreferrer')
+  }
 }
+
 </script>
 
 <template>
@@ -34,11 +63,18 @@ function markDelete() {
 
     <template v-if="props.event.type === 'deadline'">
       <p>Due: {{ props.event.typeFields.dueAt }}</p>
-      <button v-if="props.event.typeFields.link" type="button" @click="openLink">
-        Open assignment
+      <button v-if="props.event.typeFields.link" type="button" @click="openLink(props.event.typeFields.link)">
+        {{ props.event.typeFields.link }}
+        <ShieldCheck v-if="checkLink(props.event.typeFields.link)"/>
+        <TriangleAlert v-else/>
       </button>
 
-      <button type="button" @click="markDone">Done: {{ props.event.typeFields.markedDone }}</button>
+      <button
+        type="button"
+        @click="emit('mark-done')"
+      >
+        {{ props.event.typeFields.completed ? "Done! :)" : "Mark done" }}
+      </button>
     </template>
 
     <template v-else>
@@ -46,21 +82,72 @@ function markDelete() {
       <p v-if="props.event.typeFields.endAt">
         Ends: {{ props.event.typeFields.endAt }}
       </p>
-      <p>
-        {{ props.event.typeFields.locationOrLink}}
+      <p v-if="props.event.typeFields.location">
+        Location: {{ props.event.typeFields.location}}
       </p>
+      <template v-if="props.event.typeFields.locationOrLink">
+        <button v-if="props.event.typeFields.format === 'online'" type="button" @click="openLink(props.event.typeFields.locationOrLink)">
+          {{ props.event.typeFields.locationOrLink }}
+          <ShieldCheck v-if="checkLink(props.event.typeFields.locationOrLink)"/>
+          <TriangleAlert v-else/>
+        </button>
+        <p v-else>
+          Location: {{ props.event.typeFields.locationOrLink }}
+        </p>
+      </template>
     </template>
 
     <template v-if="props.event.type === 'studySession'">
-      <p>{{ props.event.endorsements }} people coming</p>
-      <button type="button" @click="endorse">Join</button>
+      <p>{{ props.event.score }} people coming</p>
+      <button v-if="!(props.event.mine)"
+        type="button"
+        :class="{ active: props.event.myVote === voteStates.ENDORSE }"
+        @click="select(voteStates.ENDORSE)"
+        :aria-pressed="props.event.myVote === voteStates.ENDORSE"
+      >
+        {{ props.event.myVote === voteStates.ENDORSE ? "Joined" : "Join" }}
+      </button>
+      <button v-else
+        type="button"
+        @click="emit('delete')"
+      >
+        <Trash/>
+      </button>
     </template>
 
     <template v-else>
       <p>Score: {{ props.event.score }}</p>
-      <button type="button" @click="endorse">Endorse</button>
-      <button type="button" @click="markDelete">Mark for deletion</button>
+      <button
+        type="button"
+        class="vote-button"
+        :class="{ active: props.event.myVote === voteStates.ENDORSE }"
+        @click="select(voteStates.ENDORSE)"
+        :aria-pressed="props.event.myVote === voteStates.ENDORSE"
+        aria-label="Endorse Button"
+      >
+        <ThumbsUp/>
+      </button>
+      <button
+        type="button"
+        class="vote-button"
+        :class="{ active: props.event.myVote === voteStates.DELETE }"
+        @click="select(voteStates.DELETE)"
+        :aria-pressed="props.event.myVote === voteStates.DELETE"
+        aria-label="Mark for Deletion Button"
+      >
+        <ThumbsDown/>
+      </button>
     </template>
     
   </article>
 </template>
+
+<style scoped>
+  .vote-button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .active {
+    background-color: firebrick;
+  }
+</style>

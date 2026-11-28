@@ -241,8 +241,7 @@ onMounted(() => {
     @select-add="startAdd"
     @close-add="closeAdd"
     @submit="(draft) => submitDraft(draft).catch(report)"
-    @endorse="(id) => vote(id, 1)"
-    @mark-delete="(id) => vote(id, -1)"
+    @vote="({ eventId, vote: v }) => vote(eventId, v)"
     @modify="startModify"
     @delete="deleteEvent"
   />
