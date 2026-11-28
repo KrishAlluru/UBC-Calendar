@@ -1,10 +1,12 @@
 <script setup>
 // owns the app state and every request to /api; the views only display props and emit events
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import MonthView from './views/MonthView.vue'
 
 const ALL_TYPES = ['deadline', 'exam', 'studySession']
 const DAY_MS = 86_400_000
+// how often the calendar re-fetches events so other people's changes show up
+const POLL_MS = 30_000
 const FILTERS_STORAGE_KEY = 'cpen221-calendar-filters'
 const COMPLETED_EVENTS_STORAGE_KEY = 'cpen221-calendar-completed-events'
 
@@ -114,7 +116,13 @@ async function loadCourses() {
   courses.value = (await request('GET', '/courses')).courses
 }
 
+// counts loadEvents calls, so an older response that arrives late can't overwrite a newer one
+let latestLoad = 0
+// how many loadEvents requests are waiting on the server; the poll skips a tick while any are
+let inFlight = 0
+
 async function loadEvents() {
+  const thisLoad = ++latestLoad
   if (!range.value || selectedTypes.value.length === 0) {
     events.value = []
     return
@@ -130,8 +138,28 @@ async function loadEvents() {
   if (selectedTypes.value.length < ALL_TYPES.length) {
     params.set('type', selectedTypes.value.join(','))
   }
-  events.value = (await request('GET', `/events?${params}`)).events
+  inFlight++
+  try {
+    const loaded = (await request('GET', `/events?${params}`)).events
+    if (thisLoad === latestLoad) {
+      events.value = loaded
+    }
+  } finally {
+    inFlight--
+  }
 }
+
+// Effects: re-fetches the visible month unless the tab is hidden or a load is already
+// running. Only the events list changes, so open panels and half-written forms stay as
+// they are. A failed poll is only logged; the next tick tries again.
+function poll() {
+  if (document.visibilityState === 'hidden' || inFlight > 0) {
+    return
+  }
+  loadEvents().catch(console.error)
+}
+
+let pollTimer = null
 
 async function addEvent(draft) {
   try {
@@ -302,6 +330,14 @@ function isoDate(date) {
 
 onMounted(() => {
   loadCourses().catch(console.error)
+  pollTimer = setInterval(poll, POLL_MS)
+  // catch up straight away when the user comes back to the tab
+  document.addEventListener('visibilitychange', poll)
+})
+
+onBeforeUnmount(() => {
+  clearInterval(pollTimer)
+  document.removeEventListener('visibilitychange', poll)
 })
 </script>
 
