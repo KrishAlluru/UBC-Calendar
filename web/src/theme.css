@@ -1,0 +1,178 @@
+/* the one place colours, font and radii are set. Components and fullcalendar both read these */
+:root {
+  --app-font: "Radio Canada Variable", system-ui, sans-serif;
+
+  --ubc-navy: #002145;
+  --ubc-gold: #A89565;
+
+  --app-bg: #ffffff;
+  --app-surface: #f4f6f9;
+  --app-hover: #eef1f5;
+  --app-fg: #0b1a2b;
+  --app-fg-soft: #2b3a4d;
+  --app-fg-muted: #5f6b7d;
+  --app-border: #e2e6ec;
+  --app-border-strong: #c9d0da;
+  --app-border-hover: #8d99a8;
+
+  --app-primary: var(--ubc-navy);
+  --app-primary-over: #0a3366;
+  --app-primary-down: #123d75;
+  --app-primary-fg: #ffffff;
+  --app-primary-soft: #e6ecf4;
+  --app-accent: var(--ubc-gold);
+  --app-ring: rgb(242 169 0 / 25%);
+  --app-danger: #c62828;
+  /* status, not interaction, so it gets its own colour instead of the primary */
+  --app-status: #0055b7;
+
+  --app-radius: 2px;
+  --app-radius-sm: 2px;
+  --app-radius-lg: 2px;
+  --app-shadow: none;
+  --app-shadow-sm: none;
+  /* ios's default title 2, body and subhead sizes, the only three text sizes outside the calendar grid.
+     Text weights are 400 and 600 only */
+  --app-text-title: 1.375rem;
+  --app-text-body: 1.0625rem;
+  --app-text-sub: 0.9375rem;
+  --app-weight: 400;
+  --app-weight-strong: 600;
+
+  /* the only line weights in the app: hairlines, emphasis rules, and icon strokes */
+  --app-line: 1px;
+  --app-line-strong: 2px;
+  --app-icon-stroke: 1.5px;
+  --app-stripe: var(--app-line-strong) solid var(--app-accent);
+  --app-lift: none;
+
+  /* fullcalendar's monarch theme, driven by the tokens above instead of a stock palette */
+  --fc-monarch-primary: var(--app-primary);
+  --fc-monarch-primary-foreground: var(--app-primary-fg);
+  --fc-monarch-primary-over: var(--app-primary-over);
+  --fc-monarch-primary-down: var(--app-primary-down);
+  --fc-monarch-secondary: var(--app-primary-soft);
+  --fc-monarch-secondary-foreground: var(--app-primary);
+  --fc-monarch-secondary-over: #d6e0ec;
+  --fc-monarch-secondary-down: #c2d0e2;
+  --fc-monarch-tertiary: var(--app-primary);
+  --fc-monarch-tertiary-foreground: var(--app-primary-fg);
+  --fc-monarch-tertiary-over: var(--app-primary-over);
+  --fc-monarch-tertiary-down: var(--app-primary-down);
+  /* a pale navy tint with navy text, 12:1, the way ios calendar tints events rather than filling them */
+  --fc-monarch-event: #d6e0ec;
+  --fc-monarch-event-contrast: var(--app-primary);
+  --fc-monarch-highlight: var(--app-ring);
+  --fc-monarch-now: var(--app-danger);
+  --fc-monarch-selected: var(--app-fg-soft);
+  --fc-monarch-selected-foreground: var(--app-bg);
+  --fc-monarch-selected-over: var(--app-fg);
+  --fc-monarch-selected-down: var(--app-fg);
+  --fc-monarch-outline: var(--app-accent);
+  --fc-monarch-popover: var(--app-bg);
+  --fc-monarch-background: var(--app-bg);
+  --fc-monarch-faint: rgb(0 33 69 / 3%);
+  --fc-monarch-muted: rgb(0 33 69 / 6%);
+  --fc-monarch-strong: rgb(0 33 69 / 12%);
+  --fc-monarch-stronger: rgb(0 33 69 / 16%);
+  --fc-monarch-strongest: rgb(0 33 69 / 20%);
+  --fc-monarch-foreground: var(--app-fg);
+  --fc-monarch-faint-foreground: var(--app-border-hover);
+  --fc-monarch-muted-foreground: var(--app-fg-muted);
+  --fc-monarch-border: var(--app-border);
+  --fc-monarch-strong-border: var(--app-border-strong);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--app-font);
+  font-size: var(--app-text-body);
+  color: var(--app-fg);
+  background: var(--app-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* one icon stroke at every size, so a 16px and a 24px icon draw the same line */
+.lucide {
+  stroke-width: var(--app-icon-stroke);
+}
+
+.lucide * {
+  vector-effect: non-scaling-stroke;
+}
+
+button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--app-radius-sm);
+  border: var(--app-line) solid var(--app-border-strong);
+  background: var(--app-bg);
+  color: var(--app-fg-soft);
+  font-weight: var(--app-weight-strong);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+button:hover {
+  background: var(--app-hover);
+  border-color: var(--app-border-hover);
+}
+
+button.primary {
+  background: var(--app-primary);
+  border-color: var(--app-primary);
+  color: var(--app-primary-fg);
+}
+
+button.primary:hover {
+  background: var(--app-primary-over);
+  border-color: var(--app-primary-over);
+}
+
+button.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--app-fg-muted);
+}
+
+button.ghost:hover {
+  color: var(--app-danger);
+  background: transparent;
+  border-color: transparent;
+}
+
+button[aria-pressed="true"],
+button[aria-pressed="true"]:hover {
+  background: var(--app-primary-soft);
+  border-color: var(--app-primary-soft);
+  color: var(--app-primary);
+}
+
+button[aria-pressed="true"]:hover {
+  border-color: var(--app-border-strong);
+}
+
+/* the month view fills the viewport so the grid never scrolls */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+#app > section {
+  flex: 1;
+  min-height: 0;
+}

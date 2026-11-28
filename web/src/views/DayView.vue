@@ -18,6 +18,7 @@
 
 import { computed } from 'vue';
 import EventView from './EventView.vue';
+import { X } from '@lucide/vue';
 
 const props = defineProps({
   date: {
@@ -35,115 +36,98 @@ const emit = defineEmits(['close', 'mark-done', 'vote', 'delete'])
 //The "YY-MM-DD" date parses as UTC and can show the wrong day,
 //so the date is built locally
 
-const displayDate = computed( () => {
+const day = computed( () => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(props.date)
   const d = match
     ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
     : new Date(props.date)
 
-  if (Number.isNaN(d.getTime())) return props.date
-
-  return d.toLocaleDateString(undefined, {
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
+  return Number.isNaN(d.getTime()) ? null : d
 })
+
+const displayDate = computed(() => day.value
+  ? day.value.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })
+  : props.date)
 
 </script>
 
 <template>
   <section aria-label="Events for this day">
-    <h1>{{displayDate}}</h1>
+    <header>
+      <h1>{{ displayDate }}</h1>
+      <button type="button" class="close" aria-label="Close" @click="emit('close')">
+        <X :size="20" />
+      </button>
+    </header>
 
-    <p v-if="props.events.length === 0">No events for this day.</p>
+    <p v-if="props.events.length === 0" class="empty">Nothing due or scheduled.</p>
 
     <ul v-else>
       <li v-for="event in props.events" :key="event.id">
-        <EventView 
+        <EventView
           :event="event"
           @mark-done="emit('mark-done', event.id)"
-          @vote="$emit('vote', { eventId: event.id, vote: $event })"
+          @vote="(v) => emit('vote', { eventId: event.id, vote: v })"
           @delete="emit('delete', event.id)"
         />
       </li>
     </ul>
-
-    <button type="button" @click="emit('close')">Close</button>
   </section>
 </template>
 
 <style scoped>
 section {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 18px;
-  color: #0f172a;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  padding: 20px 24px 8px;
+  color: var(--app-fg);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: var(--app-line-strong) solid var(--app-primary);
 }
 
 h1 {
-  margin: 0 0 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 1.25rem;
-  font-weight: 700;
-  line-height: 1.3;
-  color: #0f172a;
+  margin: 0;
+  font-size: var(--app-text-title);
+  font-weight: var(--app-weight-strong);
+  line-height: 1.2;
 }
 
-p {
+.close {
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--app-fg-muted);
+}
+
+.empty {
   margin: 0;
-  padding: 20px 14px;
+  padding: 32px 0;
   text-align: center;
-  color: #64748b;
-  background: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 12px;
+  color: var(--app-fg-muted);
 }
 
 ul {
   list-style: none;
   padding: 0;
   margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
 }
 
-li {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #4f46e5;
-  border-radius: 12px;
-  padding: 14px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+li + li {
+  border-top: var(--app-line) solid var(--app-border);
 }
 
-li:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.07);
-}
-
-button {
-  margin-top: 14px;
-  min-width: 64px;
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-button:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+@media (max-width: 480px) {
+  section {
+    padding: 16px 16px 4px;
+  }
 }
 </style>

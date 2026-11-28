@@ -141,38 +141,35 @@ function cancel() {
 
 <style scoped>
 section {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 18px;
-  color: #0f172a;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  padding: 20px 24px;
+  color: var(--app-fg);
+  box-shadow: var(--app-shadow);
 }
 
 h1 {
   margin: 0 0 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 1.25rem;
-  font-weight: 700;
+  border-bottom: var(--app-line) solid var(--app-border);
+  font-size: var(--app-text-title);
+  font-weight: var(--app-weight-strong);
   line-height: 1.3;
-  color: #0f172a;
+  color: var(--app-fg);
 }
 
 fieldset {
   margin: 0 0 12px;
   padding: 12px 14px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #4f46e5;
-  border-radius: 12px;
+  background: var(--app-bg);
+  border: var(--app-line) solid var(--app-border);
+  border-left: var(--app-stripe);
+  border-radius: var(--app-radius);
 }
 
 legend {
   padding: 0 6px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #4f46e5;
+  font-size: var(--app-text-sub);
+  font-weight: var(--app-weight-strong);
+  color: var(--app-primary);
 }
 
 /* touch targets are atleast 40x40px (#9) */
@@ -181,25 +178,25 @@ label {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  font-size: 0.925rem;
-  font-weight: 500;
-  color: #1e293b;
+  font-size: var(--app-text-body);
+  font-weight: var(--app-weight);
+  color: var(--app-fg-soft);
   cursor: pointer;
 }
 
 section > label {
   margin-top: 4px;
   padding: 6px 12px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  background: var(--app-bg);
+  border: var(--app-line) solid var(--app-border);
+  border-radius: var(--app-radius);
 }
 
 input[type='checkbox'] {
   width: 24px;
   height: 24px;
   margin: 0;
-  accent-color: #4f46e5;
+  accent-color: var(--app-primary);
   cursor: pointer;
 }
 
@@ -219,29 +216,29 @@ button {
   min-width: 64px;
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.9rem;
-  font-weight: 600;
+  border-radius: var(--app-radius-sm);
+  border: var(--app-line) solid var(--app-border-strong);
+  background: var(--app-bg);
+  color: var(--app-fg-soft);
+  font-size: var(--app-text-sub);
+  font-weight: var(--app-weight-strong);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 button:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: var(--app-hover);
+  border-color: var(--app-border-hover);
 }
 
 button:last-child {
-  background: #4f46e5;
-  border-color: #4f46e5;
-  color: #ffffff;
+  background: var(--app-primary);
+  border-color: var(--app-primary);
+  color: var(--app-bg);
 }
 
 button:last-child:hover {
-  background: #4338ca;
-  border-color: #4338ca;
+  background: var(--app-primary-over);
+  border-color: var(--app-primary-over);
 }
 </style>
