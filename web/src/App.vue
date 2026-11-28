@@ -32,11 +32,14 @@ const events = [
     course: "MATH253",
     name: "Study Session",
     type: "studySession",
+    mine: false,
+    myVote: 1,
+    score: 7,
     typeFields: {
       startAt: "2026-11-18T23:00:00Z",
       endAt: "2026-11-19T02:00:00Z",
       format: "inPerson",
-      location: "IKB Floor 3 Collab. zone"
+      locationOrLink: "IKB Floor 3 Collab. zone"
     }
   },
   {
@@ -44,8 +47,11 @@ const events = [
     course: "MATH220",
     name: "Homework 9",
     type: "deadline",
+    myVote: 1,
+    score: 10,
     typeFields: {
-      dueAt: "2026-11-23T06:59:00Z"
+      dueAt: "2026-11-23T06:59:00Z",
+      completed: true
     }
   },
   {
@@ -53,9 +59,11 @@ const events = [
     course: "CPEN211",
     name: "Lab 10",
     type: "deadline",
+    myVote: -1,
+    score: 69,
     typeFields: {
       dueAt: "2026-11-24T06:59:00Z",
-      link: "https://canvas.ubc.ca/"
+      link: "https://canvas.ubc.ca"
     }
   },
   {
@@ -63,11 +71,12 @@ const events = [
     course: "CPEN211",
     name: "Study for Quiz 5",
     type: "studySession",
+    score: -1000,
     typeFields: {
       startAt: "2026-11-27T21:00:00Z",
       endAt: "2026-11-27T23:30:00Z",
       format: "online",
-      location: "https://zoom.us/"
+      locationOrLink: "https://zoom.us"
     }
   },
   {
@@ -75,6 +84,7 @@ const events = [
     course: "CPEN211",
     name: "Quiz 5",
     type: "exam",
+    score: 9,
     typeFields: {
       startAt: "2026-11-28T00:00:00Z",
       endAt: "2026-11-28T00:50:00Z",

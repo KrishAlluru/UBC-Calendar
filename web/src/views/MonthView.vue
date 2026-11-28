@@ -8,7 +8,7 @@
  *
  */
 import { ref, reactive } from "vue"
-import { Filter, Plus } from "lucide-vue-next"
+import { Filter, Plus } from "@lucide/vue"
 
 import Calendar from "./Calendar.vue"
 import DayView from "./DayView.vue";
@@ -35,6 +35,10 @@ const dayPanel = reactive({
   events: []
 })
 
+const emits = defineEmits([
+  "vote", "mark-done"
+])
+
 const addOpen = ref(false)
 const filterOpen = ref(false)
 
@@ -43,21 +47,15 @@ function openDayView(date) {
   dayPanel.isOpen = true
   dayPanel.events = props.events.filter( (e) => e.date === date )
 }
-function openFilterView() {
-  filterOpen.value = true
-}
-function openAddView() {
-  addOpen.value = true
-}
 </script>
 
 
 <template>
   <div class="top-bar">
-    <button class="top-bar-button" @click="openFilterView" aria-label="Filter button">
+    <button class="top-bar-button" @click="filterOpen = true" aria-label="Filter button">
       <Filter/>
     </button>
-    <button class="top-bar-button" @click="openAddView" aria-label="Add item button">
+    <button class="top-bar-button" @click="addOpen = true" aria-label="Add item button">
       <Plus/>
     </button>
   </div>
@@ -68,10 +66,12 @@ function openAddView() {
     <OverlayPanel v-if="dayPanel.isOpen || addOpen || filterOpen">
       <DayView v-if="dayPanel.isOpen"
         @close="dayPanel.isOpen = false"
+        @vote="$emit('vote', $event)"
+        @mark-done="$emit('mark-done', $event)"
+        @delete="$emit('delete', $event)"
         :date="dayPanel.date"
         :events="dayPanel.events"
       />
-
       <AddView v-if="addOpen"
         :courses="props.courses"
         @cancel="addOpen = false"
@@ -86,7 +86,7 @@ function openAddView() {
   </section>
 </template>
 
-<style>
+<style scoped>
 .top-bar {
   display: flex;
   justify-content: space-between;
