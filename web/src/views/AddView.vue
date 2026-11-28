@@ -18,7 +18,7 @@
  *     and a link for deadline and online studySession
  */
 
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 
 const props = defineProps({
   // The parent supplies the valid course choices.
@@ -36,9 +36,25 @@ const draft = reactive({
   type: 'deadline',
   whenLocal: '',
   endLocal: '',             //optional end time for exam OR studySession
-  studyFormat: 'inPerson',   //physical or online for studySession
+  studyFormat: 'physical',   //physical or online for studySession
   locationOrLink: ''        
 })
+
+// Whether the "Location or link" field is a link for the chosen type and format.
+// Deadlines and online sessions take a link; exams and physical sessions take a
+// plain location such as "Hebb 110", which is never checked as a link.
+const wantsLink = computed(() =>
+  draft.type === 'deadline' ||
+  (draft.type === 'studySession' && draft.studyFormat === 'online'))
+
+const fieldLabel = computed(() => {
+  if (draft.type === 'deadline') return 'Link (optional)'
+  if (draft.type === 'exam') return 'Location (optional)'
+  return wantsLink.value ? 'Link' : 'Location'
+})
+
+const fieldPlaceholder = computed(() =>
+  wantsLink.value ? 'canvas.ubc.ca/courses/…' : 'Hebb 110')
 
 // A location/link typed for one type or format doesn't apply to another.
 watch(() => [draft.type, draft.studyFormat], () => {
@@ -53,7 +69,9 @@ function submit() {
   // , (locationOrLink < 2048 chars (for type deadline))
 
   const name = draft.name.trim()
-  const locationOrLink = draft.locationOrLink.trim()
+  let locationOrLink = draft.locationOrLink.trim()
+  // "canvas.ubc.ca/x" is a link without its https://, so add it instead of alerting
+  if (wantsLink.value && locationOrLink) locationOrLink = withScheme(locationOrLink)
 
   if (!name) {
     alert('Name is required')
@@ -84,7 +102,7 @@ function submit() {
       return
     }
     if (!isValidUrl(locationOrLink)) {
-      alert('Link must be a valid http:// or https:// URL')
+      alert('This needs a web link, like canvas.ubc.ca/courses/123. A room or place goes on an exam or physical study session.')
       return
     }
   }
@@ -106,7 +124,7 @@ function submit() {
         return
       }
       if (!isValidUrl(locationOrLink)) {
-        alert('Link must be a valid http:// or https:// URL')
+        alert('An online session needs a web link, like zoom.us/j/123. For a room, choose Physical.')
         return
       }
     }
@@ -126,11 +144,17 @@ function submit() {
   emit('submit', payload)
 }
 
+// Returns s with https:// in front when it has no scheme (no "://"), else s unchanged.
+function withScheme(s) {
+  return s.includes('://') ? s : 'https://' + s
+}
+
 //checks for valid urls in online study sessions and deadlines
 function isValidUrl(s) {
   try {
     const u = new URL(s)
-    return u.protocol === 'http:' || u.protocol === 'https:'
+    // a real link has a dotted domain, so a typo like "hebb" (made "https://hebb") is refused
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.')
   } catch {
     return false
   }
@@ -201,8 +225,8 @@ function cancel() {
       </fieldset>
 
       <label>
-        Location or link
-        <input v-model="draft.locationOrLink"/>
+        {{ fieldLabel }}
+        <input v-model="draft.locationOrLink" :placeholder="fieldPlaceholder"/>
       </label>
 
       <button type="button" @click="cancel">Cancel</button>
