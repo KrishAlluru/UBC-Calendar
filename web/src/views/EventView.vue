@@ -1,5 +1,16 @@
 <script setup>
-import { ref } from 'vue';
+/**
+ * EventView: represents a single interactive event card to be displayed in DayView.
+ *
+ * Props:
+ *   event: object      the data to generate this interactive event card
+ *
+ * Emits:
+ *   mark-done(completed)  requested completed state
+ *   vote(vote)         vote: 1 | 0 | -1;
+ *                      set the user's vote
+ *   delete()           request to delete the event
+ */
 import { ThumbsUp, ThumbsDown, Trash, ShieldCheck, TriangleAlert } from '@lucide/vue';
 
 const props = defineProps({
@@ -71,7 +82,7 @@ function openLink(link) {
 
       <button
         type="button"
-        @click="emit('mark-done')"
+        @click="emit('mark-done', !props.event.typeFields.completed)"
       >
         {{ props.event.typeFields.completed ? "Done! :)" : "Mark done" }}
       </button>
