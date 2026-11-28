@@ -18,7 +18,7 @@
  *     and a link for deadline and online studySession
  */
 
-import { reactive, watch } from 'vue'
+import { computed, reactive, watch } from 'vue'
 
 const props = defineProps({
   // The parent supplies the valid course choices.
@@ -36,9 +36,25 @@ const draft = reactive({
   type: 'deadline',
   whenLocal: '',
   endLocal: '',             //optional end time for exam OR studySession
-  studyFormat: 'inPerson',   //physical or online for studySession
+  studyFormat: 'physical',   //physical or online for studySession
   locationOrLink: ''        
 })
+
+// Whether the "Location or link" field is a link for the chosen type and format.
+// Deadlines and online sessions take a link; exams and physical sessions take a
+// plain location such as "Hebb 110", which is never checked as a link.
+const wantsLink = computed(() =>
+  draft.type === 'deadline' ||
+  (draft.type === 'studySession' && draft.studyFormat === 'online'))
+
+const fieldLabel = computed(() => {
+  if (draft.type === 'deadline') return 'Link (optional)'
+  if (draft.type === 'exam') return 'Location (optional)'
+  return wantsLink.value ? 'Link' : 'Location'
+})
+
+const fieldPlaceholder = computed(() =>
+  wantsLink.value ? 'canvas.ubc.ca/courses/…' : 'Hebb 110')
 
 // A location/link typed for one type or format doesn't apply to another.
 watch(() => [draft.type, draft.studyFormat], () => {
@@ -53,7 +69,9 @@ function submit() {
   // , (locationOrLink < 2048 chars (for type deadline))
 
   const name = draft.name.trim()
-  const locationOrLink = draft.locationOrLink.trim()
+  let locationOrLink = draft.locationOrLink.trim()
+  // "canvas.ubc.ca/x" is a link without its https://, so add it instead of alerting
+  if (wantsLink.value && locationOrLink) locationOrLink = withScheme(locationOrLink)
 
   if (!name) {
     alert('Name is required')
@@ -84,7 +102,7 @@ function submit() {
       return
     }
     if (!isValidUrl(locationOrLink)) {
-      alert('Link must be a valid http:// or https:// URL')
+      alert('This needs a web link, like canvas.ubc.ca/courses/123. A room or place goes on an exam or physical study session.')
       return
     }
   }
@@ -106,7 +124,7 @@ function submit() {
         return
       }
       if (!isValidUrl(locationOrLink)) {
-        alert('Link must be a valid http:// or https:// URL')
+        alert('An online session needs a web link, like zoom.us/j/123. For a room, choose Physical.')
         return
       }
     }
@@ -126,11 +144,17 @@ function submit() {
   emit('submit', payload)
 }
 
+// Returns s with https:// in front when it has no scheme (no "://"), else s unchanged.
+function withScheme(s) {
+  return s.includes('://') ? s : 'https://' + s
+}
+
 //checks for valid urls in online study sessions and deadlines
 function isValidUrl(s) {
   try {
     const u = new URL(s)
-    return u.protocol === 'http:' || u.protocol === 'https:'
+    // a real link has a dotted domain, so a typo like "hebb" (made "https://hebb") is refused
+    return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname.includes('.')
   } catch {
     return false
   }
@@ -201,8 +225,8 @@ function cancel() {
       </fieldset>
 
       <label>
-        Location or link
-        <input v-model="draft.locationOrLink"/>
+        {{ fieldLabel }}
+        <input v-model="draft.locationOrLink" :placeholder="fieldPlaceholder"/>
       </label>
 
       <button type="button" @click="cancel">Cancel</button>
@@ -213,22 +237,19 @@ function cancel() {
 
 <style scoped>
 section {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 18px;
-  color: #0f172a;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+  padding: 20px 24px;
+  color: var(--app-fg);
+  box-shadow: var(--app-shadow);
 }
 
 h1 {
   margin: 0 0 16px;
   padding-bottom: 12px;
-  border-bottom: 1px solid #e2e8f0;
-  font-size: 1.25rem;
-  font-weight: 700;
+  border-bottom: var(--app-line) solid var(--app-border);
+  font-size: var(--app-text-title);
+  font-weight: var(--app-weight-strong);
   line-height: 1.3;
-  color: #0f172a;
+  color: var(--app-fg);
 }
 
 form {
@@ -241,38 +262,38 @@ label {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: #334155;
+  font-size: var(--app-text-sub);
+  font-weight: var(--app-weight-strong);
+  color: var(--app-fg-soft);
 }
 
 input,
 select {
   min-height: 40px;
   padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 0.925rem;
-  font-weight: 400;
+  border-radius: var(--app-radius-sm);
+  border: var(--app-line) solid var(--app-border-strong);
+  background: var(--app-bg);
+  color: var(--app-fg);
+  font-size: var(--app-text-body);
+  font-weight: var(--app-weight);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 input:focus,
 select:focus {
   outline: none;
-  border-color: #4f46e5;
-  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+  border-color: var(--app-primary);
+  box-shadow: 0 0 0 3px var(--app-ring);
 }
 
 fieldset {
   margin: 2px 0;
   padding: 12px 14px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-left: 4px solid #4f46e5;
-  border-radius: 12px;
+  background: var(--app-bg);
+  border: var(--app-line) solid var(--app-border);
+  border-left: var(--app-stripe);
+  border-radius: var(--app-radius);
   display: flex;
   flex-wrap: wrap;
   gap: 16px;
@@ -280,9 +301,9 @@ fieldset {
 
 legend {
   padding: 0 6px;
-  font-size: 0.825rem;
-  font-weight: 700;
-  color: #4f46e5;
+  font-size: var(--app-text-sub);
+  font-weight: var(--app-weight-strong);
+  color: var(--app-primary);
 }
 
 fieldset label {
@@ -290,8 +311,8 @@ fieldset label {
   align-items: center;
   gap: 8px;
   min-height: 40px;
-  font-weight: 500;
-  color: #1e293b;
+  font-weight: var(--app-weight);
+  color: var(--app-fg-soft);
   cursor: pointer;
 }
 
@@ -300,7 +321,7 @@ input[type='radio'] {
   height: 18px;
   min-height: 18px;
   margin: 0;
-  accent-color: #4f46e5;
+  accent-color: var(--app-primary);
   cursor: pointer;
 }
 
@@ -308,29 +329,29 @@ button {
   min-width: 64px;
   min-height: 40px;
   padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #334155;
-  font-size: 0.9rem;
-  font-weight: 600;
+  border-radius: var(--app-radius-sm);
+  border: var(--app-line) solid var(--app-border-strong);
+  background: var(--app-bg);
+  color: var(--app-fg-soft);
+  font-size: var(--app-text-sub);
+  font-weight: var(--app-weight-strong);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 button:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+  background: var(--app-hover);
+  border-color: var(--app-border-hover);
 }
 
 button[type='submit'] {
-  background: #4f46e5;
-  border-color: #4f46e5;
-  color: #ffffff;
+  background: var(--app-primary);
+  border-color: var(--app-primary);
+  color: var(--app-bg);
 }
 
 button[type='submit']:hover {
-  background: #4338ca;
-  border-color: #4338ca;
+  background: var(--app-primary-over);
+  border-color: var(--app-primary-over);
 }
 </style>

@@ -7,6 +7,7 @@
  *   events:          object[]  events to display in the calendar, each with a local `date`
  *   selectedCourses: string[]  the applied course filter, passed to FilterView
  *   selectedTypes:   string[]  the applied type filter, passed to FilterView
+ *   showCompleted:   boolean   whether completed events are shown, passed to FilterView
  *   addOpen:         boolean   whether AddView is shown; the parent decides, since it closes
  *                              only once the server accepts the event
  *
@@ -16,7 +17,7 @@
  *   select-add()                  the user asked to add an event
  *   close-add()                   the user cancelled AddView
  *   submit(draft)                 as AddView emits it
- *   endorse(id), mark-delete(id), mark-done(id), open-link(event), modify(id), delete(id)
+ *   vote(id, vote), mark-done(id, completed), open-link(event), delete(id)
  *                                 as DayView emits them
  */
 import { ref, computed } from "vue"
@@ -45,6 +46,10 @@ const props = defineProps({
     type: Array,
     default: () => ['deadline', 'exam', 'studySession']
   },
+  showCompleted: {
+    type: Boolean,
+    default: true
+  },
   addOpen: {
     type: Boolean,
     default: false
@@ -65,6 +70,11 @@ const dayEvents = computed(() => props.events.filter((e) => e.date === openDate.
 function openDayView(date) {
   openDate.value = date
 }
+// add is left out so a stray tap doesn't throw away a half-written event
+function closeOverlay() {
+  openDate.value = null
+  filterOpen.value = false
+}
 function openFilterView() {
   filterOpen.value = true
 }
@@ -80,6 +90,7 @@ function applyFilters(filters) {
     <button class="top-bar-button" @click="openFilterView" aria-label="Filter button">
       <Filter/>
     </button>
+    <span class="brand">UBC Deadlines</span>
     <button class="top-bar-button" @click="emit('select-add')" aria-label="Add item button">
       <Plus/>
     </button>
@@ -92,10 +103,10 @@ function applyFilters(filters) {
       :events="props.events"
     />
 
-    <OverlayPanel v-if="openDate || props.addOpen || filterOpen">
+    <OverlayPanel v-if="openDate || props.addOpen || filterOpen" @close="closeOverlay">
       <DayView v-if="openDate"
         @close="openDate = null"
-        @mark-done="(id) => emit('mark-done', id)"
+        @mark-done="(id, completed) => emit('mark-done', id, completed)"
         @vote="(v) => emit('vote', v)"
         @modify="(id) => emit('modify', id)"
         @delete="(id) => emit('delete', id)"
@@ -112,6 +123,7 @@ function applyFilters(filters) {
         :courses="props.courses"
         :selected-courses="props.selectedCourses"
         :selected-types="props.selectedTypes"
+        :show-completed="props.showCompleted"
         @cancel="filterOpen = false"
         @apply-filters="applyFilters"
       />
@@ -123,13 +135,24 @@ function applyFilters(filters) {
 .top-bar {
   display: flex;
   justify-content: space-between;
-  padding-bottom: 5px;
+  padding: 6px 8px;
+  background: var(--app-primary);
+  border-bottom: var(--app-stripe);
+  color: var(--app-primary-fg);
 }
+.brand {
+  align-self: center;
+  font-size: var(--app-text-body);
+  font-weight: var(--app-weight-strong);
+  letter-spacing: 0.02em;
+}
+
 .top-bar-button {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: var(--app-radius-sm);
   background-color: transparent;
+  color: inherit;
   border: none;
   display: flex;
   align-items: center;
@@ -140,6 +163,7 @@ function applyFilters(filters) {
 }
 
 .top-bar-button:hover {
-  background-color: rgba(0, 0, 0, 0.08);
+  background-color: rgb(255 255 255 / 12%);
+  border-color: transparent;
 }
 </style>
