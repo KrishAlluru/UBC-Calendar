@@ -245,7 +245,8 @@ class ApiController {
         } catch (EventDeletedException e) {
             ctx.status(HttpStatus.GONE).json(Map.of("reason", e.getMessage()));
         } catch (OwnEventVoteException e) {
-            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("reason", "you can't vote on an event you created"));
+            ctx.status(HttpStatus.FORBIDDEN).json(Map.of("reason",
+                    "you created this study session, so you are already attending it"));
         } catch (NoSuchElementException e) {
             ctx.status(HttpStatus.NOT_FOUND).json(Map.of("reason", e.getMessage()));
         } catch (IllegalStateException e) {

@@ -230,12 +230,21 @@ class VoteControllerTest {
     }
 
     @Test
-    void creatorCannotVoteOnOwnEventInAnyWay() throws SQLException {
-        Event e = deadline("MP1");
+    void creatorCannotVoteOnOwnStudySessionInAnyWay() throws SQLException {
+        Event s = studySession("Review");
         for (Vote vote : Vote.values()) {
-            assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, e.eid(), vote));
+            assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, s.eid(), vote));
         }
-        assertEquals(Map.of(ALICE, Vote.UPVOTE), model.getEvent(e.eid()).votes());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), model.getEvent(s.eid()).votes());
+    }
+
+    @Test
+    void creatorCanVoteOnOwnDeadline() throws Exception {
+        Event e = deadline("MP1");
+        VoteRecord r = controller.voteForEvent(ALICE, e.eid(), Vote.DOWNVOTE);
+        assertTrue(r.changed());
+        assertEquals(Vote.DOWNVOTE, r.myVote());
+        assertTrue(r.deleted());   // Alice's endorsement became a mark: -1 < 0 (#40)
     }
 
     @Test
@@ -328,7 +337,7 @@ class VoteControllerTest {
 
     @Test
     void ownEventVotesDoNotCount() throws Exception {
-        EventID own = deadline("MP1").eid();
+        EventID own = studySession("Review").eid();
         for (int i = 0; i < VoteController.MAX_PROPOSALS; i++) {
             assertThrows(OwnEventVoteException.class, () -> controller.voteForEvent(ALICE, own, Vote.UPVOTE));
         }

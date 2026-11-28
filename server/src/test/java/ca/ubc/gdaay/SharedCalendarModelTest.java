@@ -16,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -740,25 +741,54 @@ class SharedCalendarModelTest {
     }
 
     @Test
-    @DisplayName("the creator can't vote on their own event in any way, and nothing changes")
-    void creatorCannotVoteOnOwnEvent() throws Exception {
-        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+    @DisplayName("the creator can't vote on their own study session in any way, and nothing changes")
+    void creatorCannotVoteOnOwnStudySession() throws Exception {
+        Event session = addSession(ALICE, "Study");
 
         for (Vote vote : Vote.values()) {   // UPVOTE, DOWNVOTE and REMOVE
-            assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), vote));
+            assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, session.eid(), vote));
         }
 
-        Event after = model.getEvent(event.eid());
-        assertEquals(Map.of(ALICE, Vote.UPVOTE), after.votes()); // the automatic endorsement stays
+        Event after = model.getEvent(session.eid());
+        assertEquals(Map.of(ALICE, Vote.UPVOTE), after.votes()); // the automatic RSVP stays
         assertFalse(after.deleted());
     }
 
     @Test
-    @DisplayName("other users can still vote on an event its creator can't")
+    @DisplayName("other users can still RSVP to a study session its creator can't vote on")
     void othersCanVoteWhereCreatorCannot() throws Exception {
+        Event session = addSession(ALICE, "Study");
+        assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, session.eid(), Vote.UPVOTE));
+        assertEquals(2, model.addVote(BOB, session.eid(), Vote.UPVOTE).score());
+    }
+
+    @Test
+    @DisplayName("the creator of a deadline can vote on it like anyone else")
+    void creatorCanVoteOnOwnDeadline() throws Exception {
         Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
-        assertThrows(OwnEventVoteException.class, () -> model.addVote(ALICE, event.eid(), Vote.UPVOTE));
-        assertEquals(2, model.addVote(BOB, event.eid(), Vote.UPVOTE).score());
+
+        assertFalse(model.addVote(ALICE, event.eid(), Vote.UPVOTE).changed());   // already endorsed
+        VoteRecord removed = model.addVote(ALICE, event.eid(), Vote.REMOVE);
+        assertTrue(removed.changed());
+        assertEquals(0, removed.score());
+        assertFalse(removed.deleted());   // no marks, so not more marks than endorsements
+    }
+
+    @Test
+    @DisplayName("the creator can mark their own deadline for deletion, which deletes it")
+    void creatorCanMarkOwnDeadlineForDeletion() throws Exception {
+        Event event = addDeadline(ALICE, "MP3", Course.CPEN221, NOV_20);
+        VoteRecord record = model.addVote(ALICE, event.eid(), Vote.DOWNVOTE);
+        assertEquals(-1, record.score());   // their endorsement became a mark
+        assertTrue(record.deleted());       // more marks than endorsements (#40)
+    }
+
+    @Test
+    @DisplayName("the creator of an exam can vote on it like anyone else")
+    void creatorCanVoteOnOwnExam() throws Exception {
+        Event exam = model.addEvent(ALICE, Course.MATH253, "Midterm",
+                new TypeField.Exam(NOV_20, null, "HEBB 100"));
+        assertDoesNotThrow(() -> model.addVote(ALICE, exam.eid(), Vote.REMOVE));
     }
 
     @Test

@@ -274,8 +274,10 @@ removed a vote they did not have.
 
 `404 Not Found` if the specified `id` does not exist
 
-`403 Forbidden` if the user created the event. A creator endorses their event automatically when it is
-created, and may not vote on it in any other way, including removing that endorsement with `0`.
+`403 Forbidden` if the event is a study session this user created. Its creator is attending it from the
+moment it is created, and may not vote on it in any other way, including removing that RSVP with `0`.
+The creator of a deadline or exam may vote on it like anyone else; for example, they can mark their own
+mistake for deletion with `-1`.
 
 `429 Too Many Requests` if the user has voted 20 times in the last 10 minutes (#78)
 
