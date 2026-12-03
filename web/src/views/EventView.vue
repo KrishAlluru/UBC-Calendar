@@ -73,7 +73,9 @@ const trustedSites = [
   "ubc.ca1.qualtrics.com",
   "us.prairielearn.com",
   "us.prairietest.com",
-  "classroom50.org"
+  "classroom50.org",
+  // only this one craft.me site; other craft.me sites stay untrusted
+  "ubc-ece.craft.me"
 ]
 
 // Returns true if the url matches the list of trusted sites (see above); false otherwise

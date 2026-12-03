@@ -4,6 +4,7 @@
  *
  * Props:
  *   courses: string[]  valid course codes to choose from
+ *   date: string|null  'YYYY-MM-DD' to start the form on, such as the DayView it was opened from
  *
  * Emits:
  *   submit(payload)  payload has name, course, type, whenLocal, and
@@ -25,6 +26,10 @@ const props = defineProps({
   courses: {
     type: Array,
     default: () => []
+  },
+  date: {
+    type: String,
+    default: null
   }
 })
 
@@ -55,6 +60,21 @@ const fieldLabel = computed(() => {
 
 const fieldPlaceholder = computed(() =>
   wantsLink.value ? 'canvas.ubc.ca/courses/…' : 'Hebb 110')
+
+// a deadline with no time yet is due at 23:59, which the browser shows as 11:59 PM on a
+// 12-hour clock. The combined field holds a date and time as one value, so it can't have a
+// time without a date: it starts on the day the form was opened from, or today
+watch(() => draft.type, (type) => {
+  if (type === 'deadline' && !draft.whenLocal) {
+    draft.whenLocal = `${props.date ?? today()}T23:59`
+  }
+}, { immediate: true })
+
+// returns today as 'YYYY-MM-DD' in local time
+function today() {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 // A location/link typed for one type or format doesn't apply to another.
 watch(() => [draft.type, draft.studyFormat], () => {

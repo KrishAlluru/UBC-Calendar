@@ -37,9 +37,9 @@ function release(e) {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  display: grid;
-  place-items: center;
+  display: flex;
   padding: 1rem;
+  overflow-y: auto;
   background: rgb(0 33 69 / 22%);
   backdrop-filter: blur(2px);
 }
@@ -47,8 +47,14 @@ function release(e) {
 .overlay-panel {
   box-sizing: border-box;
   width: min(100%, 42rem);
+  /* auto margins centre the panel without pushing its top off screen when it is taller than the window */
+  margin: auto;
+  /* 100vh on phones counts the space under the address bar, which hid the bottom of the form (and its cancel button).
+     Dvh is only the part you can see */
   max-height: calc(100vh - 2rem);
-  overflow: auto;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: var(--app-radius-lg);
   background: var(--app-bg);
   box-shadow: 0 12px 40px rgb(0 33 69 / 18%);

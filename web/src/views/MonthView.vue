@@ -14,7 +14,7 @@
  * Emits:
  *   range-change({ start, end })  the calendar now shows these local days, end exclusive
  *   apply-filters(filters)        as FilterView emits it
- *   select-add()                  the user asked to add an event
+ *   select-add()                  the user asked to add an event, from the top bar or a DayView
  *   close-add()                   the user cancelled AddView
  *   submit(draft)                 as AddView emits it
  *   vote(id, vote), mark-done(id, completed), open-link(event), delete(id)
@@ -62,6 +62,8 @@ const emit = defineEmits([
 ])
 
 const openDate = ref(null)
+// the day AddView starts on when it was opened from a DayView, else null
+const addDate = ref(null)
 const filterOpen = ref(false)
 
 // computed so the open day picks up new votes when the parent reloads events
@@ -74,6 +76,11 @@ function openDayView(date) {
 function closeOverlay() {
   openDate.value = null
   filterOpen.value = false
+}
+function startAdd(date) {
+  addDate.value = date
+  openDate.value = null
+  emit('select-add')
 }
 function openFilterView() {
   filterOpen.value = true
@@ -91,7 +98,7 @@ function applyFilters(filters) {
       <Filter/>
     </button>
     <span class="brand">UBC Deadlines</span>
-    <button class="top-bar-button" @click="emit('select-add')" aria-label="Add item button">
+    <button class="top-bar-button" @click="startAdd(null)" aria-label="Add item button">
       <Plus/>
     </button>
   </div>
@@ -106,6 +113,7 @@ function applyFilters(filters) {
     <OverlayPanel v-if="openDate || props.addOpen || filterOpen" @close="closeOverlay">
       <DayView v-if="openDate"
         @close="openDate = null"
+        @add="startAdd(openDate)"
         @mark-done="(id, completed) => emit('mark-done', id, completed)"
         @vote="(v) => emit('vote', v)"
         @modify="(id) => emit('modify', id)"
@@ -116,6 +124,7 @@ function applyFilters(filters) {
 
       <AddView v-if="props.addOpen"
         :courses="props.courses"
+        :date="addDate"
         @cancel="emit('close-add')"
         @submit="(draft) => emit('submit', draft)"
       />
