@@ -9,6 +9,7 @@
  *
  * Emits:
  *   close()                 the user dismissed the view
+ *   add()                   the user asked to add an event on this day
  *   delete(id)              id: event.id;
  *                           request the event to be deleted
  *   mark-done(id, completed) id: event.id; completed: requested completed state
@@ -18,7 +19,7 @@
 
 import { computed } from 'vue';
 import EventView from './EventView.vue';
-import { X } from '@lucide/vue';
+import { Plus, X } from '@lucide/vue';
 
 const props = defineProps({
   date: {
@@ -31,7 +32,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['close', 'mark-done', 'vote', 'delete'])
+const emit = defineEmits(['close', 'add', 'mark-done', 'vote', 'delete'])
 
 //The "YY-MM-DD" date parses as UTC and can show the wrong day,
 //so the date is built locally
@@ -55,9 +56,14 @@ const displayDate = computed(() => day.value
   <section aria-label="Events for this day">
     <header>
       <h1>{{ displayDate }}</h1>
-      <button type="button" class="close" aria-label="Close" @click="emit('close')">
-        <X :size="20" />
-      </button>
+      <div class="actions">
+        <button type="button" class="icon" aria-label="Add an event on this day" @click="emit('add')">
+          <Plus :size="20" />
+        </button>
+        <button type="button" class="icon" aria-label="Close" @click="emit('close')">
+          <X :size="20" />
+        </button>
+      </div>
     </header>
 
     <p v-if="props.events.length === 0" class="empty">Nothing due or scheduled.</p>
@@ -97,7 +103,12 @@ h1 {
   line-height: 1.2;
 }
 
-.close {
+.actions {
+  display: flex;
+  gap: 4px;
+}
+
+.icon {
   width: 36px;
   min-height: 36px;
   padding: 0;
